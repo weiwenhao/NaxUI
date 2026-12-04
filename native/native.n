@@ -1,0 +1,147 @@
+mod native
+
+import fmt
+import co
+import libc
+import naxui.core as ui
+
+#linkid nu_open
+fn nu_open(int w, int h, libc.cstr title):int
+
+#linkid nu_snapshot_begin
+fn nu_snapshot_begin(int w, int h):int
+
+#linkid nu_snapshot_end
+fn nu_snapshot_end(libc.cstr path):int
+
+#linkid nu_clear
+fn nu_clear(int w, int h, int rgb)
+
+#linkid nu_rect
+fn nu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius)
+
+#linkid nu_stroke
+fn nu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int width)
+
+#linkid nu_line
+fn nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width)
+
+#linkid nu_text
+fn nu_text(int x, int y, libc.cstr text, int size, int bold, int rgb, int alpha)
+
+#linkid nu_present
+fn nu_present()
+
+#linkid nu_poll
+fn nu_poll():int
+
+#linkid nu_event_x
+fn nu_event_x():int
+
+#linkid nu_event_y
+fn nu_event_y():int
+
+#linkid nu_event_key
+fn nu_event_key():int
+
+#linkid nu_close
+fn nu_close()
+
+// Nax interface implementation: core.paint() drives these calls, so all
+// drawing logic stays in Nax and the shim only knows primitives.
+type surface_t:ui.canvas_t = struct {}
+
+fn surface_t.clear(&self, int w, int h, ui.color_t bg) {
+    nu_clear(w, h, bg.pack())
+}
+
+fn surface_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    nu_rect(x, y, w, h, c.pack(), c.a as int, radius)
+}
+
+fn surface_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+    nu_stroke(x, y, w, h, c.pack(), c.a as int, radius, width)
+}
+
+fn surface_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    nu_line(x1, y1, x2, y2, c.pack(), c.a as int, width)
+}
+
+fn surface_t.text(&self, int x, int y, string s, int size, bool bold, ui.color_t c) {
+    var weight = 0
+    if bold {
+        weight = 1
+    }
+    nu_text(x, y, s.to_cstr(), size, weight, c.pack(), c.a as int)
+}
+
+fn draw(ui.node_t node, int w, int h) {
+    var box = ui.layout(node, 24, 24, w - 48)
+    var surface = new surface_t()
+    ui.canvas_t canvas = surface
+    ui.paint_root(node, box, canvas, w, h)
+}
+
+// Render any tree to a PNG without opening a window. Works over SSH/CI.
+pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
+    if nu_snapshot_begin(w, h) == 0 {
+        return false
+    }
+    draw(node, w, h)
+    var status = nu_snapshot_end(path.to_cstr())
+    return status == 0
+}
+
+pub fn snapshot_view(fn():ui.node_t view, int w, int h, string path):bool {
+    return snapshot(view(), w, h, path)
+}
+
+// Open an X11 window. Returns false when no display is available (CI).
+pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
+    if nu_open(w, h, title.to_cstr()) == 0 {
+        println('[NaxUI] no X11 display; use native.snapshot() for headless rendering')
+        return false
+    }
+    var running = true
+    var dirty = true
+    var root = view()
+    var box = ui.layout(root, 0, 0, w)
+    var hits = ui.hit_test(root, box)
+
+    for running {
+        if dirty {
+            draw(root, w, h)
+            nu_present()
+            dirty = false
+        }
+        var ev = nu_poll()
+        if ev == 0 {
+            co.sleep(16)
+            continue
+        }
+        if ev == 2 {
+            running = false
+            continue
+        }
+        if ev == 1 {
+            var px = nu_event_x()
+            var py = nu_event_y()
+            var path = ui.hit_at(hits, px, py)
+            if path.len() > 0 {
+                ui.tap(root, path)
+                root = view()
+                box = ui.layout(root, 0, 0, w)
+                hits = ui.hit_test(root, box)
+                dirty = true
+            }
+        }
+        if ev == 3 {
+            var key = nu_event_key()
+            if key == 27 {
+                running = false
+            }
+        }
+    }
+    nu_close()
+    return true
+}

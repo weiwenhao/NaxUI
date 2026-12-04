@@ -1,0 +1,44 @@
+mod native_counter
+
+import fmt
+import naxui.core as ui
+import naxui.native as native
+
+fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done):fn():ui.node_t {
+    return fn():ui.node_t {
+        return ui.column().pad(28).gap(16).fill().with_children([
+            ui.heading('NaxUI · Native'),
+            ui.muted_text('Cairo + X11 原生窗口，没有浏览器，没有 JavaScript。'),
+            ui.card().with_children([
+                ui.text(fmt.sprintf('%d', count.get())).font(64).bold().center(),
+                ui.row().gap(12).center().with_children([
+                    ui.button('−1').on_click(fn() {
+                        count.set(count.get() - 1)
+                    }),
+                    ui.primary_button('+1').on_click(fn() {
+                        count.set(count.get() + 1)
+                    }),
+                    ui.button('Reset').on_click(fn() {
+                        count.set(0)
+                    }),
+                ]),
+                ui.checkbox('已完成', done.get()).on_change(fn(bool value) {
+                    done.set(value)
+                }),
+            ]),
+            ui.text('进度').font(13).fg(ui.muted()),
+            ui.progress(count.get() % 100),
+        ])
+    }
+}
+
+fn main() {
+    var count = ui.signal<int>(12)
+    var done = ui.signal<bool>(false)
+    var view = make_view(count, done)
+    var ok = native.snapshot(view(), 480, 560, './naxui-native.png')
+    if ok {
+        println('[NaxUI] wrote ./naxui-native.png')
+    }
+    native.run('NaxUI Native Counter', 480, 560, view)
+}

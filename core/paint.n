@@ -1,0 +1,125 @@
+mod core
+
+import fmt
+
+// A backend implements this interface to receive a fully laid-out tree.
+// Nax interface dispatch keeps the core renderer independent of any toolkit.
+pub type canvas_t = interface {
+    fn clear(int w, int h, color_t bg)
+    fn rect(int x, int y, int w, int h, int radius, color_t c)
+    fn stroke(int x, int y, int w, int h, int radius, int width, color_t c)
+    fn line(int x1, int y1, int x2, int y2, int width, color_t c)
+    fn text(int x, int y, string s, int size, bool bold, color_t c)
+}
+
+fn center_text_x(string s, int font, int x, int w):int {
+    return x + (w - text_width(s, font)) / 2
+}
+
+fn center_text_y(int font, int y, int h):int {
+    return y + (h - line_height(font)) / 2
+}
+
+fn paint_checkbox(node_t n, box_t b, canvas_t c) {
+    var s = 18
+    var bx = b.x + n.style.padding
+    var by = b.y + (b.h - s) / 2
+    if n.checked {
+        c.rect(bx, by, s, s, 4, primary_color())
+        c.line(bx + 4, by + 9, bx + 7, by + 13, 2, white())
+        c.line(bx + 7, by + 13, bx + 14, by + 5, 2, white())
+    } else {
+        c.rect(bx, by, s, s, 4, white())
+        c.stroke(bx, by, s, s, 4, 1, line_color())
+    }
+    var tx = bx + s + 8
+    var ty = center_text_y(n.style.font_size, b.y, b.h)
+    c.text(tx, ty, n.text, n.style.font_size, n.style.bold, n.style.fg)
+}
+
+fn paint_progress(node_t n, box_t b, canvas_t c) {
+    var pad = n.style.padding
+    var x = b.x + pad
+    var y = b.y + pad
+    var w = b.w - pad * 2
+    var h = b.h - pad * 2
+    if h < 2 { h = 2 }
+    var pct = n.value
+    if pct < 0 { pct = 0 }
+    if pct > 100 { pct = 100 }
+    c.rect(x, y, w, h, h / 2, n.style.bg)
+    var fw = w * pct / 100
+    if fw > 0 {
+        c.rect(x, y, fw, h, h / 2, n.style.fg)
+    }
+}
+
+pub fn paint(node_t n, box_t b, canvas_t c) {
+    if n.style.bg.a > 0 {
+        c.rect(b.x, b.y, b.w, b.h, n.style.radius, n.style.bg)
+    }
+    if n.style.border_width > 0 {
+        c.stroke(b.x, b.y, b.w, b.h, n.style.radius, n.style.border_width, n.style.border_color)
+    }
+
+    var pad = n.style.padding
+    match n.kind {
+        kind_t.TEXT -> {
+            var lines = wrap_text(n.text, n.style.font_size, b.w - pad * 2)
+            var ty = b.y + pad
+            for line in lines {
+                c.text(b.x + pad, ty, line, n.style.font_size, n.style.bold, n.style.fg)
+                ty += line_height(n.style.font_size)
+            }
+        }
+        kind_t.BUTTON -> {
+            var tx = center_text_x(n.text, n.style.font_size, b.x, b.w)
+            var ty = center_text_y(n.style.font_size, b.y, b.h)
+            c.text(tx, ty, n.text, n.style.font_size, n.style.bold, n.style.fg)
+        }
+        kind_t.PRIMARY_BUTTON -> {
+            var tx = center_text_x(n.text, n.style.font_size, b.x, b.w)
+            var ty = center_text_y(n.style.font_size, b.y, b.h)
+            c.text(tx, ty, n.text, n.style.font_size, n.style.bold, n.style.fg)
+        }
+        kind_t.INPUT -> {
+            var label = n.text
+            var col = n.style.fg
+            if label.len() == 0 {
+                label = n.placeholder
+                col = muted()
+            }
+            c.text(b.x + pad, b.y + (b.h - line_height(n.style.font_size)) / 2, label, n.style.font_size, false, col)
+        }
+        kind_t.CHECKBOX -> {
+            paint_checkbox(n, b, c)
+        }
+        kind_t.DIVIDER -> {
+            c.line(b.x, b.y, b.x + b.w, b.y, 1, line_color())
+        }
+        kind_t.PROGRESS -> {
+            paint_progress(n, b, c)
+        }
+        kind_t.SPACER -> {
+        }
+        kind_t.COLUMN -> {
+        }
+        kind_t.CARD -> {
+        }
+        kind_t.ROW -> {
+        }
+    }
+
+    var idx = 0
+    for child in n.children {
+        if idx < b.children.len() {
+            paint(child, b.children[idx], c)
+        }
+        idx += 1
+    }
+}
+
+pub fn paint_root(node_t n, box_t b, canvas_t c, int w, int h) {
+    c.clear(w, h, paper())
+    paint(n, b, c)
+}

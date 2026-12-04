@@ -1,0 +1,48 @@
+mod showcase
+
+import fmt
+import naxui.core as ui
+import naxui.headless as headless
+import naxui.native as native
+
+fn view():ui.node_t {
+    return ui.column().pad(32).gap(18).fill().with_children([
+        ui.row().gap(12).align(ui.align_t.CENTER).with_children([
+            ui.text('NaxUI').font(40).bold().fg(ui.primary_color()),
+            ui.text('一个贴着 Nax 语法生长的 GUI 框架').font(14).fg(ui.muted()),
+        ]),
+        ui.muted_text('同一棵节点树可以渲染到原生窗口、浏览器，或者无 DOM 的测试后端。'),
+        ui.divider(),
+        ui.row().gap(10).with_children([
+            ui.primary_button('主要操作').on_click(fn() {}),
+            ui.button('次要操作').on_click(fn() {}),
+            ui.button('已禁用').set_disabled(true),
+        ]),
+        ui.card().gap(12).with_children([
+            ui.text('表单控件').bold().font(18),
+            ui.input('输入一些文字…').on_input(fn(string value) {}),
+            ui.checkbox('启用通知', true).on_change(fn(bool value) {}),
+            ui.text('进度 72%').font(13).fg(ui.muted()),
+            ui.progress(72),
+        ]),
+        ui.card().gap(8).with_children([
+            ui.text('为什么是值语义？').bold().font(18),
+            ui.muted_text('node_t 是普通 struct，修饰符返回新的 node_t；children 是 [node_t]。没有虚 DOM，也不需要生命周期标注。'),
+            ui.muted_text('布局与绘制都只依赖数组下标和递归，GC 负责回收整棵树。'),
+        ]),
+        ui.row().gap(8).with_children([
+            ui.text('signal<T>').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('union event_t').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('canvas_t interface').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+        ]),
+    ])
+}
+
+fn main() {
+    var root = view()
+    println(headless.tree(root))
+    var ok = native.snapshot(root, 680, 820, './naxui-showcase.png')
+    if ok {
+        println('[NaxUI] wrote ./naxui-showcase.png')
+    }
+}

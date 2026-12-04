@@ -1,0 +1,733 @@
+mod core
+
+import fmt
+
+// ---------------------------------------------------------------------------
+// Colors
+// ---------------------------------------------------------------------------
+
+pub type color_t = struct {
+    u8 r
+    u8 g
+    u8 b
+    u8 a
+}
+
+pub fn rgb(u8 r, u8 g, u8 b):color_t {
+    return color_t{r: r, g: g, b: b, a: 255}
+}
+
+pub fn rgba(u8 r, u8 g, u8 b, u8 a):color_t {
+    return color_t{r: r, g: g, b: b, a: a}
+}
+
+pub fn gray(u8 v):color_t {
+    return color_t{r: v, g: v, b: v, a: 255}
+}
+
+fn hex_digit(int v):string {
+    if v < 10 {
+        return fmt.sprintf('%d', v)
+    }
+    if v == 10 { return 'a' }
+    if v == 11 { return 'b' }
+    if v == 12 { return 'c' }
+    if v == 13 { return 'd' }
+    if v == 14 { return 'e' }
+    return 'f'
+}
+
+fn hex_byte(u8 v):string {
+    var hi = (v as int) / 16
+    var lo = (v as int) % 16
+    return hex_digit(hi) + hex_digit(lo)
+}
+
+fn hex2(int v):string {
+    return hex_digit(v / 16) + hex_digit(v % 16)
+}
+
+pub fn color_t.hex(self):string {
+    return '#' + hex2(self.r as int) + hex2(self.g as int) + hex2(self.b as int)
+}
+
+pub fn color_t.css(self):string {
+    if self.a == 255 {
+        return fmt.sprintf('rgb(%d,%d,%d)', self.r, self.g, self.b)
+    }
+    var alpha = (self.a as f64) / 255.0
+    return fmt.sprintf('rgba(%d,%d,%d,%.3f)', self.r, self.g, self.b, alpha)
+}
+
+pub fn color_t.with_alpha(self, u8 a):color_t {
+    var c = self
+    c.a = a
+    return c
+}
+
+pub fn color_t.pack(self):int {
+    return (self.r as int) * 65536 + (self.g as int) * 256 + (self.b as int)
+}
+
+// Standard palette. Every demo uses the same tokens so backends look alike.
+pub fn white():color_t { return rgb(255, 255, 255) }
+pub fn black():color_t { return rgb(16, 18, 22) }
+pub fn ink():color_t { return rgb(31, 35, 43) }
+pub fn muted():color_t { return rgb(104, 112, 126) }
+pub fn line_color():color_t { return rgb(219, 224, 233) }
+pub fn paper():color_t { return rgb(244, 246, 250) }
+pub fn card_color():color_t { return rgb(255, 255, 255) }
+pub fn primary_color():color_t { return rgb(53, 99, 233) }
+pub fn primary_hover():color_t { return rgb(41, 80, 196) }
+pub fn success_color():color_t { return rgb(31, 157, 99) }
+pub fn danger_color():color_t { return rgb(214, 69, 69) }
+pub fn accent_soft():color_t { return rgb(231, 237, 254) }
+
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
+
+pub type align_t = enum {
+    START,
+    CENTER,
+    END,
+}
+
+pub type style_t = struct {
+    int padding
+    int gap
+    int width
+    int height
+    int font_size
+    int radius
+    int border_width
+    bool bold
+    bool fill_width
+    align_t align
+    color_t bg
+    color_t fg
+    color_t border_color
+}
+
+fn base_style():style_t {
+    return style_t{
+        padding: 0,
+        gap: 0,
+        width: -1,
+        height: -1,
+        font_size: 16,
+        radius: 0,
+        border_width: 0,
+        bold: false,
+        fill_width: false,
+        align: align_t.START,
+        bg: rgba(0, 0, 0, 0),
+        fg: ink(),
+        border_color: line_color(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Nodes
+// ---------------------------------------------------------------------------
+
+pub type kind_t = enum {
+    TEXT,
+    BUTTON,
+    PRIMARY_BUTTON,
+    COLUMN,
+    ROW,
+    CARD,
+    INPUT,
+    CHECKBOX,
+    DIVIDER,
+    SPACER,
+    PROGRESS,
+}
+
+pub type node_t = struct {
+    kind_t kind
+    string text
+    string placeholder
+    string key
+    int value
+    bool checked
+    bool disabled
+    [node_t] children
+    style_t style
+    vec<fn()> clicks
+    vec<fn(string)> inputs
+    vec<fn(bool)> changes
+}
+
+fn new_node(kind_t kind):node_t {
+    return node_t{
+        kind: kind,
+        text: '',
+        placeholder: '',
+        key: '',
+        value: 0,
+        checked: false,
+        disabled: false,
+        style: base_style(),
+        clicks: vec<fn()>.cap_of(0),
+        inputs: vec<fn(string)>.cap_of(0),
+        changes: vec<fn(bool)>.cap_of(0),
+    }
+}
+
+pub fn column():node_t {
+    var n = new_node(kind_t.COLUMN)
+    n.style.gap = 0
+    return n
+}
+
+pub fn row():node_t {
+    return new_node(kind_t.ROW)
+}
+
+pub fn card():node_t {
+    var n = new_node(kind_t.CARD)
+    n.style.padding = 20
+    n.style.gap = 12
+    n.style.bg = card_color()
+    n.style.radius = 14
+    n.style.border_width = 1
+    n.style.border_color = line_color()
+    return n
+}
+
+pub fn text(string content):node_t {
+    var n = new_node(kind_t.TEXT)
+    n.text = content
+    return n
+}
+
+pub fn heading(string content):node_t {
+    var n = text(content)
+    n.style.font_size = 30
+    n.style.bold = true
+    return n
+}
+
+pub fn muted_text(string content):node_t {
+    var n = text(content)
+    n.style.fg = muted()
+    n.style.font_size = 14
+    return n
+}
+
+pub fn button(string label):node_t {
+    var n = new_node(kind_t.BUTTON)
+    n.text = label
+    n.style.padding = 10
+    n.style.radius = 8
+    n.style.bg = white()
+    n.style.fg = ink()
+    n.style.border_width = 1
+    n.style.border_color = line_color()
+    return n
+}
+
+pub fn primary_button(string label):node_t {
+    var n = button(label)
+    n.kind = kind_t.PRIMARY_BUTTON
+    n.style.bg = primary_color()
+    n.style.fg = white()
+    n.style.border_width = 0
+    return n
+}
+
+pub fn input(string placeholder):node_t {
+    var n = new_node(kind_t.INPUT)
+    n.placeholder = placeholder
+    n.style.padding = 10
+    n.style.width = 260
+    n.style.radius = 8
+    n.style.bg = white()
+    n.style.border_width = 1
+    n.style.border_color = line_color()
+    return n
+}
+
+pub fn checkbox(string label, bool checked):node_t {
+    var n = new_node(kind_t.CHECKBOX)
+    n.text = label
+    n.checked = checked
+    n.style.padding = 4
+    n.style.font_size = 15
+    return n
+}
+
+pub fn divider():node_t {
+    var n = new_node(kind_t.DIVIDER)
+    n.style.height = 1
+    n.style.fill_width = true
+    return n
+}
+
+pub fn spacer(int h):node_t {
+    var n = new_node(kind_t.SPACER)
+    n.style.height = h
+    return n
+}
+
+pub fn progress(int percent):node_t {
+    var n = new_node(kind_t.PROGRESS)
+    n.value = percent
+    n.style.height = 10
+    n.style.fill_width = true
+    n.style.radius = 5
+    n.style.bg = rgb(229, 233, 241)
+    n.style.fg = primary_color()
+    return n
+}
+
+// ---------------------------------------------------------------------------
+// Fluent modifiers: every method returns a copy, so chains read like markup.
+// ---------------------------------------------------------------------------
+
+pub fn node_t.pad(self, int p):node_t {
+    self.style.padding = p
+    return self
+}
+
+pub fn node_t.pad_xy(self, int x, int y):node_t {
+    self.style.padding = x
+    return self
+}
+
+pub fn node_t.gap(self, int g):node_t {
+    self.style.gap = g
+    return self
+}
+
+pub fn node_t.w(self, int v):node_t {
+    self.style.width = v
+    return self
+}
+
+pub fn node_t.h(self, int v):node_t {
+    self.style.height = v
+    return self
+}
+
+pub fn node_t.size(self, int w, int h):node_t {
+    self.style.width = w
+    self.style.height = h
+    return self
+}
+
+pub fn node_t.fill(self):node_t {
+    self.style.fill_width = true
+    return self
+}
+
+pub fn node_t.bg(self, color_t c):node_t {
+    self.style.bg = c
+    return self
+}
+
+pub fn node_t.fg(self, color_t c):node_t {
+    self.style.fg = c
+    return self
+}
+
+pub fn node_t.font(self, int size):node_t {
+    self.style.font_size = size
+    return self
+}
+
+pub fn node_t.bold(self):node_t {
+    self.style.bold = true
+    return self
+}
+
+pub fn node_t.radius(self, int r):node_t {
+    self.style.radius = r
+    return self
+}
+
+pub fn node_t.border(self, color_t c, int w):node_t {
+    self.style.border_color = c
+    self.style.border_width = w
+    return self
+}
+
+pub fn node_t.align(self, align_t a):node_t {
+    self.style.align = a
+    return self
+}
+
+pub fn node_t.center(self):node_t {
+    self.style.align = align_t.CENTER
+    return self
+}
+
+pub fn node_t.set_checked(self, bool v):node_t {
+    self.checked = v
+    return self
+}
+
+pub fn node_t.set_disabled(self, bool v):node_t {
+    self.disabled = v
+    return self
+}
+
+pub fn node_t.named(self, string k):node_t {
+    self.key = k
+    return self
+}
+
+pub fn node_t.progress(self, int percent):node_t {
+    self.value = percent
+    return self
+}
+
+pub fn node_t.with_children(self, [node_t] cs):node_t {
+    self.children = cs
+    return self
+}
+
+pub fn node_t.add(self, node_t c):node_t {
+    var kids = self.children
+    kids.push(c)
+    self.children = kids
+    return self
+}
+
+pub fn node_t.on_click(self, fn() f):node_t {
+    var fs = self.clicks
+    fs.push(f)
+    self.clicks = fs
+    return self
+}
+
+pub fn node_t.on_input(self, fn(string) f):node_t {
+    var fs = self.inputs
+    fs.push(f)
+    self.inputs = fs
+    return self
+}
+
+pub fn node_t.on_change(self, fn(bool) f):node_t {
+    var fs = self.changes
+    fs.push(f)
+    self.changes = fs
+    return self
+}
+
+// ---------------------------------------------------------------------------
+// Signals
+// ---------------------------------------------------------------------------
+
+pub type signal_t<T> = struct {
+    T value
+    vec<fn()> subscribers
+}
+
+pub fn signal<T>(T initial):ref<signal_t<T>> {
+    var s = new signal_t<T>()
+    s.value = initial
+    s.subscribers = vec<fn()>.cap_of(0)
+    return s
+}
+
+pub fn signal_t<T>.get(&self):T {
+    return self.value
+}
+
+pub fn signal_t<T>.set(&self, T v) {
+    self.value = v
+    self.notify()
+}
+
+pub fn signal_t<T>.update(&self, fn(T):T f) {
+    self.value = f(self.value)
+    self.notify()
+}
+
+pub fn signal_t<T>.subscribe(&self, fn() f) {
+    self.subscribers.push(f)
+}
+
+pub fn signal_t<T>.notify(&self) {
+    for f in self.subscribers {
+        f()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Events and dispatch
+// ---------------------------------------------------------------------------
+
+pub type click_ev_t = struct {
+    string path
+    int x
+    int y
+}
+
+pub type input_ev_t = struct {
+    string path
+    string value
+}
+
+pub type change_ev_t = struct {
+    string path
+    bool checked
+}
+
+pub type event_t = union {
+    click_ev_t click
+    input_ev_t input
+    change_ev_t change
+}
+
+pub fn event_path(event_t ev):string {
+    return match ev {
+        is event_t.click c -> c.path
+        is event_t.input i -> i.path
+        is event_t.change c -> c.path
+    }
+}
+
+pub fn parse_path(string path):[int] {
+    var parts = path.split('.')
+    var out = vec<int>.cap_of(parts.len())
+    for part in parts {
+        out.push(parse_int(part))
+    }
+    return out
+}
+
+fn parse_int(string s):int {
+    var v = 0
+    var i = 0
+    for i < s.len() {
+        var ch = s[i]
+        if ch >= 48 && ch <= 57 {
+            v = v * 10 + (ch as int) - 48
+        }
+        i += 1
+    }
+    return v
+}
+
+fn node_t.fire(self, event_t ev) {
+    match ev {
+        is event_t.click c -> {
+            if self.disabled { return }
+            for f in self.clicks {
+                f()
+            }
+        }
+        is event_t.input i -> {
+            for f in self.inputs {
+                f(i.value)
+            }
+        }
+        is event_t.change c -> {
+            for f in self.changes {
+                f(c.checked)
+            }
+        }
+    }
+}
+
+fn node_t.dispatch_at(self, [int] path, int depth, event_t ev) {
+    if depth >= path.len() {
+        self.fire(ev)
+        return
+    }
+    var idx = path[depth]
+    if idx >= 0 && idx < self.children.len() {
+        self.children[idx].dispatch_at(path, depth + 1, ev)
+    }
+}
+
+pub fn dispatch(node_t root, event_t ev) {
+    var path = parse_path(event_path(ev))
+    if path.len() > 0 && path[0] == 0 {
+        root.dispatch_at(path, 1, ev)
+    }
+}
+
+fn node_t.tap_at(self, [int] path, int depth) {
+    if depth >= path.len() {
+        if self.changes.len() > 0 {
+            for f in self.changes {
+                f(!self.checked)
+            }
+        } else {
+            if self.disabled { return }
+            for f in self.clicks {
+                f()
+            }
+        }
+        return
+    }
+    var idx = path[depth]
+    if idx >= 0 && idx < self.children.len() {
+        self.children[idx].tap_at(path, depth + 1)
+    }
+}
+
+// A native click without an explicit event payload: checkboxes toggle,
+// everything else fires its click handlers.
+pub fn tap(node_t root, string path) {
+    var parts = parse_path(path)
+    if parts.len() > 0 && parts[0] == 0 {
+        root.tap_at(parts, 1)
+    }
+}
+
+pub fn click(string path, int x, int y):event_t {
+    return event_t.click(click_ev_t{path: path, x: x, y: y})
+}
+
+pub fn input_event(string path, string value):event_t {
+    return event_t.input(input_ev_t{path: path, value: value})
+}
+
+pub fn change(string path, bool checked):event_t {
+    return event_t.change(change_ev_t{path: path, checked: checked})
+}
+
+// ---------------------------------------------------------------------------
+// Text metrics (approximate; enough for deterministic cross-backend layout)
+// ---------------------------------------------------------------------------
+
+pub fn text_width(string s, int font_size):int {
+    var units = 0
+    var i = 0
+    for i < s.len() {
+        var b = s[i] as int
+        if b < 32 {
+            i += 1
+            continue
+        }
+        if b < 128 {
+            units += 55
+            i += 1
+        } else if b < 224 {
+            units += 60
+            i += 2
+        } else if b < 240 {
+            units += 100
+            i += 3
+        } else {
+            units += 100
+            i += 4
+        }
+    }
+    return units * font_size / 100
+}
+
+pub fn line_height(int font_size):int {
+    return font_size * 14 / 10
+}
+
+fn char_units(int b):int {
+    if b < 128 {
+        return 55
+    }
+    if b < 224 {
+        return 60
+    }
+    return 100
+}
+
+fn char_bytes(int b):int {
+    if b < 128 { return 1 }
+    if b < 224 { return 2 }
+    if b < 240 { return 3 }
+    return 4
+}
+
+// Greedy UTF-8 wrapping by character. CJK works naturally; long Latin
+// words are split at the character boundary instead of overflowing.
+pub fn wrap_text(string s, int font_size, int avail):[string] {
+    var out = vec<string>.cap_of(4)
+    if s.len() == 0 {
+        out.push('')
+        return out
+    }
+    if avail <= 0 {
+        out.push(s)
+        return out
+    }
+    var line = ''
+    var line_w = 0
+    var i = 0
+    for i < s.len() {
+        var b = s[i] as int
+        var n = char_bytes(b)
+        var ch = s.slice(i, i + n)
+        var cw = char_units(b) * font_size / 100
+        if line_w > 0 && line_w + cw > avail {
+            out.push(line)
+            line = ''
+            line_w = 0
+        }
+        line += ch
+        line_w += cw
+        i += n
+    }
+    if line.len() > 0 {
+        out.push(line)
+    }
+    return out
+}
+
+// ---------------------------------------------------------------------------
+// Simple tree inspection / headless rendering
+// ---------------------------------------------------------------------------
+
+fn indent(int depth):string {
+    var out = ''
+    for int i = 0; i < depth; i += 1 {
+        out += '  '
+    }
+    return out
+}
+
+fn kind_name(kind_t k):string {
+    return match k {
+        kind_t.TEXT -> 'text'
+        kind_t.BUTTON -> 'button'
+        kind_t.PRIMARY_BUTTON -> 'primary-button'
+        kind_t.COLUMN -> 'column'
+        kind_t.ROW -> 'row'
+        kind_t.CARD -> 'card'
+        kind_t.INPUT -> 'input'
+        kind_t.CHECKBOX -> 'checkbox'
+        kind_t.DIVIDER -> 'divider'
+        kind_t.SPACER -> 'spacer'
+        kind_t.PROGRESS -> 'progress'
+    }
+}
+
+fn node_t.dump(self, int depth):string {
+    var out = indent(depth) + kind_name(self.kind)
+    if self.key.len() > 0 {
+        out += '#' + self.key
+    }
+    if self.text.len() > 0 {
+        out += ' \'' + self.text + '\''
+    }
+    if self.checked {
+        out += ' [x]'
+    }
+    if self.value > 0 {
+        out += fmt.sprintf(' %d%%', self.value)
+    }
+    out += '\n'
+    for c in self.children {
+        out += c.dump(depth + 1)
+    }
+    return out
+}
+
+pub fn inspect(node_t root):string {
+    return root.dump(0)
+}

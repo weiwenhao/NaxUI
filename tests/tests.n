@@ -1,0 +1,189 @@
+mod tests
+
+import naxui.core as ui
+import naxui.web.html
+import fmt
+import testing
+
+test 'signal stores and notifies' {
+    var s = ui.signal<int>(1)
+    var hits = 0
+    s.subscribe(fn() {
+        hits += 1
+    })
+    s.set(7)
+    testing.assert(s.get() == 7)
+    testing.assert(hits == 1)
+}
+
+test 'color hex' {
+    var c = ui.rgb(53, 99, 233)
+    testing.assert(c.hex() == '#3563e9')
+    testing.assert(c.pack() == 0x3563e9)
+}
+
+test 'tree modifiers' {
+    var root = ui.column().pad(24).gap(12).with_children([
+        ui.text('NaxUI').font(28).bold(),
+        ui.button('+1').on_click(fn() {}),
+    ])
+    var out = ui.inspect(root)
+    testing.assert(out.contains('column'))
+    testing.assert(out.contains('NaxUI'))
+    testing.assert(out.contains('button'))
+}
+
+test 'dispatch click by path' {
+    var count = ui.signal<int>(0)
+    var root = ui.column().with_children([
+        ui.text('counter'),
+        ui.button('+1').on_click(fn() {
+            count.set(count.get() + 1)
+        }),
+    ])
+    ui.dispatch(root, ui.click('0.1', 10, 10))
+    testing.assert(count.get() == 1)
+    ui.dispatch(root, ui.click('0.1', 10, 10))
+    testing.assert(count.get() == 2)
+}
+
+test 'input and change events' {
+    var value = ui.signal<string>('')
+    var checked = ui.signal<bool>(false)
+    var root = ui.column().with_children([
+        ui.input('name').on_input(fn(string v) {
+            value.set(v)
+        }),
+        ui.checkbox('done', false).on_change(fn(bool v) {
+            checked.set(v)
+        }),
+    ])
+    ui.dispatch(root, ui.input_event('0.0', 'nax'))
+    ui.dispatch(root, ui.change('0.1', true))
+    testing.assert(value.get() == 'nax')
+    testing.assert(checked.get() == true)
+}
+
+test 'column layout' {
+    var root = ui.column().pad(10).gap(8).with_children([
+        ui.text('A').font(16),
+        ui.button('B'),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.w == 48)
+    testing.assert(b.h == 94)
+    testing.assert(b.children.len() == 2)
+    testing.assert(b.children[0].y == 10)
+    testing.assert(b.children[1].y == 40)
+}
+
+test 'fill and hit testing' {
+    var root = ui.column().pad(20).gap(10).with_children([
+        ui.text('Title').font(24),
+        ui.primary_button('Run').fill().on_click(fn() {}),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    testing.assert(b.w == 400)
+    testing.assert(b.children[1].w == 360)
+    var hits = ui.hit_test(root, b)
+    testing.assert(hits.len() == 1)
+    testing.assert(ui.hit_at(hits, b.children[1].x + 5, b.children[1].y + 5) == '0.1')
+    testing.assert(ui.hit_at(hits, 0, 0) == '')
+}
+
+type fake_canvas_t:ui.canvas_t = struct {
+    int rects
+    int texts
+    int lines
+    string last_text
+}
+
+fn fake_canvas_t.clear(&self, int w, int h, ui.color_t bg) {
+}
+
+fn fake_canvas_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    self.rects += 1
+}
+
+fn fake_canvas_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+}
+
+fn fake_canvas_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    self.lines += 1
+}
+
+fn fake_canvas_t.text(&self, int x, int y, string s, int size, bool bold, ui.color_t c) {
+    self.texts += 1
+    self.last_text = s
+}
+
+test 'paint through canvas interface' {
+    var root = ui.card().with_children([
+        ui.heading('NaxUI'),
+        ui.progress(60),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, b, canvas, 400, 240)
+    testing.assert(fake.rects >= 3)
+    testing.assert(fake.texts == 1)
+    testing.assert(fake.last_text == 'NaxUI')
+}
+
+test 'html escapes and wires events' {
+    var root = ui.column().with_children([
+        ui.text('<NaxUI & "friends">'),
+        ui.button('+1').on_click(fn() {}),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('&lt;NaxUI &amp; &quot;friends&quot;&gt;'))
+    testing.assert(out.contains('data-path="0.1"'))
+    testing.assert(out.contains('data-click="1"'))
+    var full = html.page('Counter', root)
+    testing.assert(full.contains('<!doctype html>'))
+    testing.assert(full.contains('<style>'))
+    testing.assert(full.contains('fetch("/event"'))
+}
+
+test 'html input and checkbox' {
+    var root = ui.column().with_children([
+        ui.input('type a name').on_input(fn(string s) {}),
+        ui.checkbox('done', true).on_change(fn(bool b) {}),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('placeholder="type a name"'))
+    testing.assert(out.contains('data-input="1"'))
+    testing.assert(out.contains('checked'))
+    testing.assert(out.contains('data-change="1"'))
+}
+
+test 'tap toggles checkbox and fires buttons' {
+    var checked = ui.signal<bool>(false)
+    var clicks = ui.signal<int>(0)
+    var root = ui.column().with_children([
+        ui.checkbox('done', false).on_change(fn(bool value) {
+            checked.set(value)
+        }),
+        ui.button('go').on_click(fn() {
+            clicks.set(clicks.get() + 1)
+        }),
+    ])
+    ui.tap(root, '0.0')
+    testing.assert(checked.get() == true)
+    ui.tap(root, '0.1')
+    testing.assert(clicks.get() == 1)
+}
+
+test 'text wrapping' {
+    var lines = ui.wrap_text('这是一段需要换行的中文文本，长度超过可用宽度。', 16, 120)
+    testing.assert(lines.len() > 1)
+    var root = ui.card().with_children([
+        ui.muted_text('这是一段需要换行的中文文本，长度超过可用宽度，用来验证原生布局不会溢出。'),
+    ])
+    var b = ui.layout(root, 0, 0, 240)
+    testing.assert(b.w <= 240)
+}
+
+fn main() {
+}

@@ -1,0 +1,20 @@
+# Nax build artifacts
+*.o
+*.a
+
+# Example binaries built from this repository
+/main
+/web_counter
+/todo
+/native_counter
+/showcase
+
+# Native shim build products
+/native/lib/
+
+# Local logs
+*.log
+
+# Editor and OS metadata
+.DS_Store
+*.swp

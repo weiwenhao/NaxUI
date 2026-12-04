@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+NAX_ROOT="${NAX_ROOT:-$ROOT/../nax-src}"
+NAX_BIN="${NAX_BIN:-$NAX_ROOT/build/nax}"
+SOURCE="${1:-$ROOT/examples/native_counter/native_counter.n}"
+OUTPUT="${2:-$ROOT/native_counter}"
+
+mkdir -p "$ROOT/native/lib"
+gcc -O2 -fPIC -c "$ROOT/native/shim.c" -o "$ROOT/native/shim.o"
+ar rcs "$ROOT/native/lib/libnaxui_native.a" "$ROOT/native/shim.o"
+
+cd "$ROOT"
+NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build "$SOURCE" -o "$OUTPUT" \
+  --ld /usr/bin/ld \
+  --ldflags "-lc -lX11 -lxcb /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1 /usr/lib/x86_64-linux-gnu/libcairo.so.2 $ROOT/native/lib/libnaxui_native.a -dynamic-linker /lib64/ld-linux-x86-64.so.2"

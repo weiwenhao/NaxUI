@@ -1,0 +1,50 @@
+mod web_counter
+
+import fmt
+import naxui.core as ui
+import naxui.web
+
+fn greeting(ref<ui.signal_t<string>> name):string {
+    if name.get().len() == 0 {
+        return '输入名字试试。'
+    }
+    return fmt.sprintf('你好，%s！', name.get())
+}
+
+fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<string>> name):fn():ui.node_t {
+    return fn():ui.node_t {
+    return ui.column().pad(28).gap(16).fill().with_children([
+        ui.heading('NaxUI · Web Counter'),
+        ui.muted_text('这个页面由 Nax 在服务端渲染，事件通过 fetch 回到 Nax 进程后重新渲染。'),
+        ui.card().with_children([
+            ui.text(fmt.sprintf('%d', count.get())).font(64).bold().center(),
+            ui.row().gap(12).center().with_children([
+                ui.button('−1').on_click(fn() {
+                    count.set(count.get() - 1)
+                }),
+                ui.primary_button('+1').on_click(fn() {
+                    count.set(count.get() + 1)
+                }),
+                ui.button('Reset').on_click(fn() {
+                    count.set(0)
+                }),
+            ]),
+        ]),
+        ui.divider(),
+        ui.card().with_children([
+            ui.text('受控输入').bold(),
+            ui.input('你的名字').on_input(fn(string value) {
+                name.set(value)
+            }),
+            ui.text(greeting(name)).fg(ui.muted()),
+        ]),
+    ])
+    }
+}
+
+fn main() {
+    var count = ui.signal<int>(0)
+    var name = ui.signal<string>('')
+    var view = make_view(count, name)
+    web.serve(view, 8080, 'NaxUI Web Counter')
+}

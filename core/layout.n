@@ -1,0 +1,302 @@
+mod core
+
+import fmt
+
+pub type size_t = struct {
+    int w
+    int h
+}
+
+pub type box_t = struct {
+    string path
+    int x
+    int y
+    int w
+    int h
+    [box_t] children
+}
+
+fn size(int w, int h):size_t {
+    return size_t{w: w, h: h}
+}
+
+fn max_int(int a, int b):int {
+    if a > b { return a }
+    return b
+}
+
+fn node_t.measure(self, int avail):size_t {
+    var pad = self.style.padding
+    var inner_avail = avail - pad * 2
+    if inner_avail < 1 { inner_avail = 1 }
+
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
+        kind_t.TEXT -> {
+            cw = text_width(self.text, font)
+            var text_avail = inner_avail
+            if self.style.width >= 0 {
+                text_avail = self.style.width - pad * 2
+            }
+            var lines = wrap_text(self.text, font, text_avail)
+            if cw > text_avail && text_avail > 0 {
+                cw = text_avail
+            }
+            ch = line_height(font) * lines.len()
+        }
+        kind_t.BUTTON -> {
+            cw = text_width(self.text, font)
+            ch = line_height(font) + 2
+        }
+        kind_t.PRIMARY_BUTTON -> {
+            cw = text_width(self.text, font)
+            ch = line_height(font) + 2
+        }
+        kind_t.INPUT -> {
+            cw = self.style.width
+            if cw < 0 { cw = 220 }
+            ch = line_height(font) + 2
+        }
+        kind_t.CHECKBOX -> {
+            cw = 18 + 8 + text_width(self.text, font)
+            ch = max_int(18, line_height(font))
+        }
+        kind_t.DIVIDER -> {
+            cw = inner_avail
+            ch = 1
+        }
+        kind_t.SPACER -> {
+            cw = 0
+            ch = self.style.height
+            if ch < 0 { ch = 0 }
+        }
+        kind_t.PROGRESS -> {
+            cw = inner_avail
+            ch = self.style.height
+            if ch < 1 { ch = 10 }
+        }
+        kind_t.COLUMN -> {
+            var total_h = 0
+            var widest = 0
+            var first = true
+            for c in self.children {
+                var ms = c.measure(inner_avail)
+                widest = max_int(widest, ms.w)
+                if !first {
+                    total_h += self.style.gap
+                }
+                total_h += ms.h
+                first = false
+            }
+            cw = widest
+            ch = total_h
+        }
+        kind_t.CARD -> {
+            var total_h = 0
+            var widest = 0
+            var first = true
+            for c in self.children {
+                var ms = c.measure(inner_avail)
+                widest = max_int(widest, ms.w)
+                if !first {
+                    total_h += self.style.gap
+                }
+                total_h += ms.h
+                first = false
+            }
+            cw = widest
+            ch = total_h
+        }
+        kind_t.ROW -> {
+            var total_w = 0
+            var tallest = 0
+            var first = true
+            for c in self.children {
+                var ms = c.measure(inner_avail)
+                tallest = max_int(tallest, ms.h)
+                if !first {
+                    total_w += self.style.gap
+                }
+                total_w += ms.w
+                first = false
+            }
+            cw = total_w
+            ch = tallest
+        }
+    }
+
+    var outer_w = cw + pad * 2
+    var outer_h = ch + pad * 2
+
+    if self.style.width >= 0 {
+        outer_w = self.style.width
+    }
+    if self.style.fill_width {
+        outer_w = avail
+    }
+    if self.style.height >= 0 {
+        outer_h = self.style.height
+    }
+    return size(outer_w, outer_h)
+}
+
+fn align_x(align_t a, int x, int avail, int w):int {
+    if a == align_t.CENTER {
+        return x + (avail - w) / 2
+    }
+    if a == align_t.END {
+        return x + avail - w
+    }
+    return x
+}
+
+fn align_y(align_t a, int y, int avail, int h):int {
+    if a == align_t.CENTER {
+        return y + (avail - h) / 2
+    }
+    if a == align_t.END {
+        return y + avail - h
+    }
+    return y
+}
+
+fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
+    var b = box_t{path: path, x: x, y: y, w: w, h: h, children: []}
+    var kids = vec<box_t>.cap_of(self.children.len())
+    var pad = self.style.padding
+    var cx = x + pad
+    var cy = y + pad
+    var cw = w - pad * 2
+    var ch = h - pad * 2
+    if cw < 0 { cw = 0 }
+    if ch < 0 { ch = 0 }
+
+    if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD {
+        var offset = 0
+        var idx = 0
+        for c in self.children {
+            var ms = c.measure(cw)
+            var child_w = ms.w
+            if c.style.fill_width {
+                child_w = cw
+            }
+            var child_x = align_x(c.style.align, cx, cw, child_w)
+            var child_path = path + '.' + fmt.sprintf('%d', idx)
+            kids.push(c.arrange(child_path, child_x, cy + offset, child_w, ms.h))
+            offset += ms.h + self.style.gap
+            idx += 1
+        }
+    } else if self.kind == kind_t.ROW {
+        var offset = 0
+        var idx = 0
+        for c in self.children {
+            var ms = c.measure(ch)
+            var child_h = ms.h
+            var child_y = align_y(c.style.align, cy, ch, child_h)
+            var child_path = path + '.' + fmt.sprintf('%d', idx)
+            kids.push(c.arrange(child_path, cx + offset, child_y, ms.w, child_h))
+            offset += ms.w + self.style.gap
+            idx += 1
+        }
+    }
+    b.children = kids
+    return b
+}
+
+pub fn layout(node_t root, int x, int y, int avail):box_t {
+    var ms = root.measure(avail)
+    return root.arrange('0', x, y, ms.w, ms.h)
+}
+
+pub fn layout_width(node_t root, int avail):box_t {
+    return layout(root, 0, 0, avail)
+}
+
+// ---------------------------------------------------------------------------
+// Hit testing
+// ---------------------------------------------------------------------------
+
+pub type hit_t = struct {
+    string path
+    int x
+    int y
+    int w
+    int h
+    bool clickable
+    bool editable
+}
+
+fn node_t.is_hit_target(self):bool {
+    return self.clicks.len() > 0 || self.changes.len() > 0 || self.kind == kind_t.INPUT
+}
+
+fn node_t.collect_hits(self, box_t b, [hit_t] out):[hit_t] {
+    if self.is_hit_target() {
+        out.push(hit_t{
+            path: b.path,
+            x: b.x,
+            y: b.y,
+            w: b.w,
+            h: b.h,
+            clickable: self.clicks.len() > 0 || self.changes.len() > 0,
+            editable: self.kind == kind_t.INPUT,
+        })
+    }
+    var idx = 0
+    for c in self.children {
+        if idx < b.children.len() {
+            out = c.collect_hits(b.children[idx], out)
+        }
+        idx += 1
+    }
+    return out
+}
+
+pub fn hit_test(node_t root, box_t b):[hit_t] {
+    var out = vec<hit_t>.cap_of(32)
+    return root.collect_hits(b, out)
+}
+
+pub fn hit_at([hit_t] hits, int px, int py):string {
+    var found = ''
+    for h in hits {
+        if px >= h.x && px < h.x + h.w && py >= h.y && py < h.y + h.h {
+            found = h.path
+        }
+    }
+    return found
+}
+
+pub fn hit_node_at([hit_t] hits, int px, int py):hit_t? {
+    hit_t? found = null
+    for h in hits {
+        if px >= h.x && px < h.x + h.w && py >= h.y && py < h.y + h.h {
+            found = h
+        }
+    }
+    return found
+}
+
+// ---------------------------------------------------------------------------
+// Box inspection
+// ---------------------------------------------------------------------------
+
+fn box_t.dump(self, int depth):string {
+    var out = ''
+    for int i = 0; i < depth; i += 1 {
+        out += '  '
+    }
+    out += fmt.sprintf('%s @ %d,%d %dx%d\n', self.path, self.x, self.y, self.w, self.h)
+    for c in self.children {
+        out += c.dump(depth + 1)
+    }
+    return out
+}
+
+pub fn inspect_boxes(node_t root, int avail):string {
+    var b = layout_width(root, avail)
+    return b.dump(0)
+}

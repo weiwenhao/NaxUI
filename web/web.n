@@ -1,0 +1,59 @@
+mod web
+
+import fmt
+import http
+import net.url
+import naxui.core as ui
+import naxui.web.html
+
+fn form_value(string body, string key):string {
+    var parts = body.split('&')
+    for part in parts {
+        var kv = part.split('=')
+        if kv.len() == 2 && kv[0] == key {
+            return url.decode(kv[1])
+        }
+    }
+    return ''
+}
+
+fn content_html(ref<http.response_t> res, string body) {
+    res.headers['Content-Type'] = 'text/html; charset=utf-8'
+    res.send(body)
+}
+
+pub fn serve(fn():ui.node_t view, int port, string title):void! {
+    var app = http.server()
+
+    app.get('/', fn(http.request_t req, ref<http.response_t> res):void! {
+        content_html(res, html.page(title, view()))
+    })
+
+    app.get('/health', fn(http.request_t req, ref<http.response_t> res):void! {
+        res.headers['Content-Type'] = 'text/plain; charset=utf-8'
+        res.send('ok')
+    })
+
+    app.post('/event', fn(http.request_t req, ref<http.response_t> res):void! {
+        var path = form_value(req.body, 'path')
+        var kind = form_value(req.body, 'event')
+        var value = form_value(req.body, 'value')
+        if path.len() == 0 {
+            res.status = 400
+            res.send('missing path')
+            return
+        }
+        var root = view()
+        if kind == 'click' {
+            ui.dispatch(root, ui.click(path, 0, 0))
+        } else if kind == 'input' {
+            ui.dispatch(root, ui.input_event(path, value))
+        } else if kind == 'change' {
+            ui.dispatch(root, ui.change(path, value == '1'))
+        }
+        content_html(res, html.render_root(view()))
+    })
+
+    println(fmt.sprintf('[NaxUI] web backend listening on http://127.0.0.1:%d', port))
+    app.listen(port)
+}

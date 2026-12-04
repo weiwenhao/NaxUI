@@ -1,0 +1,26 @@
+mod headless
+
+import naxui.core as ui
+
+// DOM-less backend: inspect the same tree/layout used by native and web.
+// This is useful in unit tests and for AI/code agents reading a UI.
+
+pub fn tree(ui.node_t root):string {
+    return ui.inspect(root)
+}
+
+pub fn boxes(ui.node_t root, int width):string {
+    return ui.inspect_boxes(root, width)
+}
+
+pub fn click(ui.node_t root, string path) {
+    ui.dispatch(root, ui.click(path, 0, 0))
+}
+
+pub fn tap(ui.node_t root, string path) {
+    ui.tap(root, path)
+}
+
+pub fn input(ui.node_t root, string path, string value) {
+    ui.dispatch(root, ui.input_event(path, value))
+}
