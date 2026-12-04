@@ -933,10 +933,29 @@ pub fn a11y_json(node_t root):string {
 }
 
 // ---------------------------------------------------------------------------
-// Text metrics (approximate; enough for deterministic cross-backend layout)
+// Text metrics. Backends with real font metrics inject a measure function;
+// Web/headless keep the deterministic estimate when none is installed.
 // ---------------------------------------------------------------------------
 
+pub type text_measure_fn_t = fn(string, int):int
+text_measure_fn_t? g_text_measure = null
+
+pub fn set_text_measure(fn(string, int):int measure) {
+    g_text_measure = measure as text_measure_fn_t
+}
+
+pub fn clear_text_measure() {
+    g_text_measure = null
+}
+
 pub fn text_width(string s, int font_size):int {
+    if g_text_measure is null {
+        return estimated_text_width(s, font_size)
+    }
+    return (g_text_measure as text_measure_fn_t)(s, font_size)
+}
+
+fn estimated_text_width(string s, int font_size):int {
     var units = 0
     var i = 0
     for i < s.len() {
@@ -966,16 +985,6 @@ pub fn line_height(int font_size):int {
     return font_size * 14 / 10
 }
 
-fn char_units(int b):int {
-    if b < 128 {
-        return 55
-    }
-    if b < 224 {
-        return 60
-    }
-    return 100
-}
-
 fn char_bytes(int b):int {
     if b < 128 { return 1 }
     if b < 224 { return 2 }
@@ -996,20 +1005,18 @@ pub fn wrap_text(string s, int font_size, int avail):[string] {
         return out
     }
     var line = ''
-    var line_w = 0
     var i = 0
     for i < s.len() {
         var b = s[i] as int
         var n = char_bytes(b)
         var ch = s.slice(i, i + n)
-        var cw = char_units(b) * font_size / 100
-        if line_w > 0 && line_w + cw > avail {
+        var candidate = line + ch
+        if line.len() > 0 && text_width(candidate, font_size) > avail {
             out.push(line)
-            line = ''
-            line_w = 0
+            line = ch
+        } else {
+            line = candidate
         }
-        line += ch
-        line_w += cw
         i += n
     }
     if line.len() > 0 {

@@ -1,4 +1,4 @@
-// NaxUI native backend shim: X11 window + Cairo drawing.
+// NaxUI native backend shim: GTK3 window or X11 fallback, with Cairo/GL drawing.
 // Cairo is used through its stable C ABI; this file intentionally avoids
 // requiring cairo headers so it can build on minimal Linux containers.
 
@@ -42,6 +42,10 @@ extern void cairo_set_font_size(cairo_t *cr, double size);
 extern void cairo_save(cairo_t *cr);
 extern void cairo_restore(cairo_t *cr);
 extern void cairo_clip(cairo_t *cr);
+
+int ntx_measure_text(const char *text, int size, int bold);
+void ntx_draw_text(cairo_t *cr, const char *text, int x, int y, int size, int bold,
+                   int rgb, int alpha);
 
 #define CAIRO_FORMAT_ARGB32 0
 #define CAIRO_FONT_WEIGHT_NORMAL 0
@@ -725,12 +729,7 @@ void nu_preedit_draw(int x, int y, int size, int caret_x, int text_w) {
         return;
     }
     if (!g_cr || !g_preedit_active || g_preedit_len == 0) return;
-    cairo_select_font_face(g_cr, "Noto Sans CJK SC", CAIRO_FONT_SLANT_NORMAL,
-                           CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(g_cr, size);
-    set_rgb(31 << 16 | 35 << 8 | 43, 255);
-    cairo_move_to(g_cr, x, y + size * 0.84);
-    cairo_show_text(g_cr, g_preedit);
+    ntx_draw_text(g_cr, g_preedit, x, y, size, 0, 31 << 16 | 35 << 8 | 43, 255);
     cairo_set_line_width(g_cr, 1);
     cairo_move_to(g_cr, x, y + size + 3);
     cairo_line_to(g_cr, x + text_w, y + size + 3);
@@ -1083,12 +1082,7 @@ void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int al
         return;
     }
     if (!g_cr || !text) return;
-    cairo_select_font_face(g_cr, "Noto Sans CJK SC", CAIRO_FONT_SLANT_NORMAL,
-                           bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(g_cr, size);
-    set_rgb(rgb, alpha);
-    cairo_move_to(g_cr, x, y + size * 0.84);
-    cairo_show_text(g_cr, text);
+    ntx_draw_text(g_cr, text, x, y, size, bold, rgb, alpha);
 }
 
 void nu_present(void) {

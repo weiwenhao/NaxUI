@@ -4,7 +4,7 @@ import libc
 import naxui.core as ui
 
 // Offscreen GPU backend. EGL/GLES2 are loaded with dlopen by the shim, so the
-// package builds without GL headers. Text is composited with Cairo after the
+// package builds without GL headers. Text is composited with Pango after the
 // GPU readback; the shim falls back to pure Cairo when EGL is unavailable.
 
 #linkid nu_gpu_available
@@ -27,6 +27,9 @@ fn nu_gpu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width)
 
 #linkid nu_gpu_text
 fn nu_gpu_text(int x, int y, libc.cstr text, int size, int bold, int rgb, int alpha)
+
+#linkid nu_measure_text
+fn nu_measure_text(libc.cstr text, int size, int bold):int
 
 #linkid nu_gpu_push_clip
 fn nu_gpu_push_clip(int x, int y, int w, int h)
@@ -83,6 +86,9 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
     if mode == 0 {
         return false
     }
+    ui.set_text_measure(fn(string s, int size):int {
+        return nu_measure_text(s.to_cstr(), size, 0)
+    })
     var box = ui.layout(node, 24, 24, w - 48)
     var surface = new surface_t()
     ui.canvas_t canvas = surface

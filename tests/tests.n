@@ -405,6 +405,22 @@ test 'caret snapping uses utf8 boundaries' {
     testing.assert(ui.x_for_caret('ab', 2, 16) == ui.text_width('ab', 16))
 }
 
+test 'injected text measure drives width wrapping and caret' {
+    ui.set_text_measure(fn(string s, int size):int {
+        return ui.char_count(s) * size
+    })
+    testing.assert(ui.text_width('ab', 10) == 20)
+    testing.assert(ui.text_width('你好', 10) == 20)
+    var lines = ui.wrap_text('abcd', 10, 25)
+    testing.assert(lines.len() == 2)
+    testing.assert(lines[0] == 'ab')
+    testing.assert(lines[1] == 'cd')
+    testing.assert(ui.caret_for_x('abcd', 15, 10) == 2)
+    testing.assert(ui.x_for_caret('abcd', 2, 10) == 20)
+    ui.clear_text_measure()
+    testing.assert(ui.text_width('ab', 10) == 11)
+}
+
 test 'accessibility tree exposes roles and hints' {
     var root = ui.grid(2).role('list').label('卡片').hint('可滚动').with_children([
         ui.button('打开').on_click(fn() {}),

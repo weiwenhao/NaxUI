@@ -29,6 +29,9 @@ fn nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width)
 #linkid nu_text
 fn nu_text(int x, int y, libc.cstr text, int size, int bold, int rgb, int alpha)
 
+#linkid nu_measure_text
+fn nu_measure_text(libc.cstr text, int size, int bold):int
+
 #linkid nu_push_clip
 fn nu_push_clip(int x, int y, int w, int h)
 
@@ -132,6 +135,14 @@ fn layout_root(ui.node_t node, int w, int h):ui.box_t {
     return ui.layout(node, 24, 24, w - 48)
 }
 
+fn native_measure(string s, int size):int {
+    return nu_measure_text(s.to_cstr(), size, 0)
+}
+
+fn use_native_metrics() {
+    ui.set_text_measure(native_measure)
+}
+
 fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret) {
     var box = layout_root(node, w, h)
     var surface = new surface_t()
@@ -195,6 +206,7 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
     if nu_snapshot_begin(w, h) == 0 {
         return false
     }
+    use_native_metrics()
     draw_plain(node, w, h, '')
     var status = nu_snapshot_end(path.to_cstr())
     return status == 0
@@ -286,6 +298,7 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
         println('[NaxUI] no X11 display; use native.snapshot() for headless rendering')
         return false
     }
+    use_native_metrics()
     var running = true
     var dirty = true
     var focus = ''

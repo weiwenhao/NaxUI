@@ -1,5 +1,5 @@
 // NaxUI GPU backend. Rectangles and lines are batched into one GLES2 draw;
-// text is composited with Cairo after the GPU readback. EGL/GLES are loaded
+// text is composited with Pango after the GPU readback. EGL/GLES are loaded
 // dynamically so the package builds on systems without development headers.
 
 #include <dlfcn.h>
@@ -143,6 +143,9 @@ extern void cairo_set_font_size(cairo_t *, double);
 extern void cairo_save(cairo_t *);
 extern void cairo_restore(cairo_t *);
 extern void cairo_clip(cairo_t *);
+
+void ntx_draw_text(cairo_t *cr, const char *text, int x, int y, int size, int bold,
+                   int rgb, int alpha);
 
 #define CAIRO_FORMAT_ARGB32 0
 #define CAIRO_FONT_WEIGHT_NORMAL 0
@@ -657,12 +660,7 @@ void nu_gpu_text(int x, int y, const char *text, int size, int bold, int rgb, in
     if (!text) return;
     if (g_fallback) {
         if (!g_cr) return;
-        cairo_select_font_face(g_cr, "Noto Sans CJK SC", CAIRO_FONT_SLANT_NORMAL,
-                               bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-        cairo_set_font_size(g_cr, size);
-        set_rgb(g_cr, rgb, alpha);
-        cairo_move_to(g_cr, x, y + size * 0.84);
-        cairo_show_text(g_cr, text);
+        ntx_draw_text(g_cr, text, x, y, size, bold, rgb, alpha);
         return;
     }
     if (!g_gpu || g_text_count >= MAX_TEXTS) return;
@@ -801,12 +799,7 @@ static void draw_gpu_texts(unsigned char *pixels) {
         cairo_save(cr);
         cairo_rectangle(cr, t->clip_x, t->clip_y, t->clip_w, t->clip_h);
         cairo_clip(cr);
-        cairo_select_font_face(cr, "Noto Sans CJK SC", CAIRO_FONT_SLANT_NORMAL,
-                               t->bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-        cairo_set_font_size(cr, t->size);
-        set_rgb(cr, t->rgb, t->alpha);
-        cairo_move_to(cr, t->x, t->y + t->size * 0.84);
-        cairo_show_text(cr, t->text);
+        ntx_draw_text(cr, t->text, t->x, t->y, t->size, t->bold, t->rgb, t->alpha);
         cairo_restore(cr);
     }
     cairo_surface_flush(surface);

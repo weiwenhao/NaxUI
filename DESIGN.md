@@ -1,6 +1,6 @@
 # NaxUI 设计札记
 
-这份文档记录 0.2 / 0.2.1 / 0.2.2 / 0.2.3 / 0.2.4 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
+这份文档记录 0.2 / 0.2.1 / 0.2.2 / 0.2.3 / 0.2.4 / 0.2.5 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
 
 ## 1. 先让节点树成为 Nax 的值
 
@@ -99,7 +99,9 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 
 0.2.4 保留这套 GL 批处理，只把 context 的拥有者从 EGL surface 换成 `GtkGLArea`。桌面 OpenGL core profile 需要 VAO，且 GLSL 版本/精度限定符与 GLES2 不同，所以 `native/gl.c` 增加外部 context 模式、桌面着色器变体和延迟初始化；`GtkGLArea` 的 `render` 信号到来时才清屏、上传文字纹理并绘制。这样 Wayland 和 X11 只影响 GTK 的窗口实现，渲染路径不分叉。
 
-这不是最终形态。真正的跨平台桌面后端还需要 macOS/Windows 窗口层、真实字体度量、AT-SPI 屏幕阅读器和更完整的 GPU 管线；`canvas_t` 和 `surface_t` 是这些工作的插入点。
+0.2.5 把文本宽度从核心估算改成后端注入的真实度量。`core.core` 保留一条确定性的 fallback，同时暴露 `set_text_measure`；Native 在布局前注入 Pango advance，Web/headless 不注入，因此单元测试和 HTML 输出仍可复现。`wrap_text`、光标吸附和命中定位都调用同一个 `text_width`，不会出现“排版用真实字体、光标用估算字体”的错位。Native 的 Pango 绘制与度量共用 `native/text.c`，GTK GL 路径则把每个文本 run 渲染成小纹理并缓存，避免每帧上传整屏 RGBA。
+
+这不是最终形态。真正的跨平台桌面后端还需要 macOS/Windows 窗口层、glyph atlas、AT-SPI 屏幕阅读器和更完整的 GPU 管线；`canvas_t`、`surface_t` 与 `text_measure_fn_t` 是这些工作的插入点。
 
 ## 7. Web 为什么先做服务端 HTML
 
@@ -117,21 +119,21 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 
 MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 先用 X11 + EGL/GLES2 验证 GPU 加速，0.2.4 再把默认窗口后端切到 GTK3 + `GtkGLArea` + `GtkIMContext`，同时覆盖 X11 和 Wayland，并保留旧路径作为回退。无头 CI 继续用 Cairo image surface 输出 PNG，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
 
-从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.4 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 AT-SPI 桥接、真实字体度量和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
+从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.5 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 AT-SPI 桥接、glyph atlas 和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
 
 ## 9. 已知取舍
 
-- 文本宽度是估算值，不是字体真实 advance；不同字体会有几像素差异；0.2.5 将接入 Pango 度量；
+- Native/GPU 文本宽度来自 Pango advance，Web/headless 仍是估算值；跨后端比较布局时要预期几像素差异；
 - Native 已支持 IME 提交/preedit、剪贴板、多行输入、选区、Home/End/Delete、鼠标定位和滚轮；Web 输入逐键提交并在重渲染后恢复焦点、光标和选区；
 - 布局已支持 `basis`、row wrap、grid 和滚动容器，但没有虚拟列表、嵌套滚动和完整 CSS 语义；
 - Native 已生成 role/label/hint 语义树并发布 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接未完成；Web 有 `aria-*` 基础；
-- Native 窗口 GPU 路径与离屏 GPU 后端都是矩形/线段批处理 + Cairo 文字合成，圆角用三角扇/折线弧段近似，尚无 glyph atlas、动画/图片管线；
+- Native 窗口 GPU 路径使用 Pango + 每字符串纹理缓存，离屏 GPU 后端仍是矩形/线段批处理 + Pango 文字合成；圆角用三角扇/折线弧段近似，尚无 glyph atlas、动画/图片管线；
 - WebView 目前只覆盖 Linux GTK3/WebKitGTK 4.1，已有 `postMessage` 双向桥接，但没有 macOS/Windows 实现和打包；
 - 状态在进程内，多用户 Web 会共享；生产需要 session/状态隔离；
 - 没有并发渲染锁；Native 单窗口单线程，Web 由 `std/http` 协程调度；
 - `signal_t<T>` 的订阅是同步调用，没有批处理/去重。
 
-这些取舍在 0.2.4 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
+这些取舍在 0.2.5 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
 
 ## 10. 版本策略
 

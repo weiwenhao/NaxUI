@@ -1,5 +1,5 @@
 name = "naxui"
-version = "0.2.4"
+version = "0.2.5"
 authors = ["ZC Wang"]
 description = "NaxUI - a GUI framework designed around the Nax language"
 license = "MIT"

@@ -2,7 +2,7 @@
 
 NaxUI 是面向 [Nax](https://github.com/naxlang/nax) 的 GUI 框架。它不是一个把别的 UI 体系翻译成 Nax 的绑定层，而是从 Nax 的值语义、类型前置语法、`struct`/`union`/`interface`/泛型、`mod` 包结构和 C FFI 出发，重新设计一套写起来像 Nax 的界面 API。
 
-当前版本 **0.2.4** 提供五种后端/适配器：
+当前版本 **0.2.5** 提供五种后端/适配器：
 
 - `naxui.web`：把同一棵节点树序列化为 HTML，用 `std/http` 接收事件并重新渲染；适合快速原型、远程预览和浏览器审查。
 - `naxui.native`：默认通过 GTK3 + `GtkGLArea` 打开窗口，X11 和 Wayland 共用同一套 GL 渲染；GTK3 不可用时回退 X11 + EGL/GLES2，再回退 X11 + Cairo。也可以离屏渲染 PNG，便于 CI/无头环境。
@@ -51,15 +51,22 @@ NaxUI 是面向 [Nax](https://github.com/naxlang/nax) 的 GUI 框架。它不是
 - **后端选择**：默认 `gtk`；`NAXUI_NATIVE=gtk` 强制 GTK，`gl`/`x11` 强制旧的 X11 + EGL 路径，`cairo` 强制 X11 + Cairo，GTK 初始化失败会自动回退 X11。
 - **桌面 GL 兼容**：为 core profile 补齐 VAO、桌面着色器变体和延迟初始化，避免 `GtkGLArea` 下几何不可见。
 
+0.2.5 把文本从“估算宽度”升级为真实字体度量：
+
+- **Pango 度量注入**：`core` 增加可替换的 `text_measure_fn_t`；Native/GPU 在布局前通过 `nu_measure_text` 注入 Pango advance，Web/headless 继续使用确定性的估算值。
+- **Pango 渲染**：`native/text.c` 通过 `dlopen` 加载 Pango/PangoCairo，Cairo 回退、GPU 文字合成和 IME preedit 都用同一套字体描述；缺少 Pango 时退回 Cairo toy API。
+- **GL 字符串纹理缓存**：`native/gl.c` 不再每帧清空并上传整屏 RGBA 叠层，而是按文本/字号/颜色缓存小纹理，逐条带裁剪地绘制；重复文本只上传一次。
+- **布局一致性**：`wrap_text`、`caret_for_x`、`x_for_caret` 与文本绘制共享同一度量，输入框光标和换行位置不再依赖 ASCII/CJK 经验系数。
+
 ## 快速开始
 
 ### 依赖
 
 - Nax `v0.7.4` 或更新版本（本仓库使用源码构建的 `nax-src/build/nax`）。
 - Web 后端只依赖 Nax 标准库 `std/http`。
-- Native 默认后端需要 GTK3 运行库：`libgtk-3.so.0`、`libgdk-3.so.0` 和 `libGL.so.1`；Wayland 需要可用的 GDK Wayland backend。
+- Native 默认后端需要 GTK3 运行库：`libgtk-3.so.0`、`libgdk-3.so.0` 和 `libGL.so.1`；Wayland 需要可用的 GDK Wayland backend；推荐安装 `libpango-1.0.so.0` 与 `libpangocairo-1.0.so.0` 以启用真实字体度量。
 - X11/Cairo 回退仍需要 `libX11`、`libcairo`、`libxcb`，推荐安装 `libEGL.so.1` 与 `libGLESv2.so.2`（Mesa）。构建 shim 需要 `gcc` 和 `ar`。
-- Native 的 GTK3、EGL/GLES2 与 GPU 后端都用 `dlopen` 加载，不需要开发头文件；GTK3 不可用时自动回退 X11。
+- Native 的 GTK3、Pango、EGL/GLES2 与 GPU 后端都用 `dlopen` 加载，不需要开发头文件；GTK3 不可用时自动回退 X11，Pango 不可用时回退 Cairo 字体度量。
 - WebView 后端在 Linux 需要 GTK3 与 WebKitGTK 4.1 运行库：`libgtk-3.so.0`、`libwebkit2gtk-4.1.so.0`。
 - 中文字体建议安装 Noto Sans CJK SC（本仓库的快照使用它）。
 
@@ -307,7 +314,7 @@ web.serve(view, 8080, 'Title')
 
 ```nax
 import naxui.native as native
-native.run('Title', 480, 560, view)      // GTK3 + GtkGLArea（X11/Wayland）
+native.run('Title', 480, 560, view)      // GTK3 + GtkGLArea（X11/Wayland）+ Pango 度量
 native.snapshot(view(), 480, 560, 'x.png') // 无头 PNG
 ```
 
@@ -366,10 +373,10 @@ type canvas_t = interface {
 flowchart TD
     View["视图函数 fn():node_t"] --> Tree["node_t 值树"]
     Tree --> Layout["layout: flex/grid/scroll + 文本换行"]
-    Layout --> Boxes["box_t 布局盒"]
+    Layout --> Boxes["box_t 布局盒（Pango/估算度量）"]
     Boxes --> Paint["core.paint(canvas_t)"]
     Paint --> Native["native.surface_t -> GTK3 + GtkGLArea（X11/Wayland）"]
-    Paint --> GPU["gpu.surface_t -> EGL/GLES2 + Cairo 文字"]
+    Paint --> GPU["gpu.surface_t -> EGL/GLES2 + Pango 文字"]
     Tree --> HTML["web.html -> HTML/CSS"]
     HTML --> HTTP["std/http: GET / + POST /event"]
     HTML --> WebView["webview -> GTK3/WebKitGTK"]
@@ -396,6 +403,7 @@ naxui/
     native.n               # C FFI、canvas_t 实现、窗口循环、PNG 快照
     shim.c                 # GTK3 窗口/输入/IME/剪贴板/a11y + X11/Cairo 回退
     gl.c                   # GtkGLArea/EGL 的 GL 渲染与呈现
+    text.c                 # Pango 度量/渲染 + GL 字符串纹理
   gpu/
     gpu.n                  # EGL/GLES2 canvas_t 实现、PNG 快照
     shim.c                 # EGL/GLES2 + Cairo 文字合成 C shim
@@ -421,7 +429,7 @@ naxui/
 
 ## 与 MyGo 的比较
 
-| 维度 | MyGo | NaxUI 0.2.4 |
+| 维度 | MyGo | NaxUI 0.2.5 |
 | --- | --- | --- |
 | 视图模型 | 视图是应用状态的 Go 函数；原生 UI 通过 `ui.Column(c).Children(func(){...})` 命令式构造 | 视图是 `fn():node_t`；`node_t` 值链返回新树，子节点是真正的 `[node_t]` |
 | 状态 | Go 闭包/字段 | `signal<T>` + 普通 Nax `struct` |
@@ -435,14 +443,14 @@ NaxUI 借用了 MyGo 最重要的判断：**视图就是状态的函数**。区�
 
 ## 与 NSGo 的比较
 
-| 维度 | NSGo | NaxUI 0.2.4 |
+| 维度 | NSGo | NaxUI 0.2.5 |
 | --- | --- | --- |
 | 组件 | `func Root(cx *core.Scope) core.Node`，组件只运行一次 | 组件就是返回 `node_t` 的 Nax 函数；默认每次事件重新执行 |
 | 更新 | signal 只更新读取它的部分，保留节点树 | 先做事件驱动的整树重建；signal 订阅为未来细粒度更新留接口 |
 | 样式/布局 | flexbox、grid、CSS/Tailwind、主题、动画 | column/row/grid + grow/shrink/basis/wrap/min/max/stretch、滚动容器、文本换行；Web 端用内联 CSS |
-| 平台 | 各平台原生控件，覆盖桌面/移动/手表/小程序 | 0.2.4 覆盖 Linux GTK3（X11/Wayland）+ GPU + Web + WebView + headless；`canvas_t` 预留其他后端 |
+| 平台 | 各平台原生控件，覆盖桌面/移动/手表/小程序 | 0.2.5 覆盖 Linux GTK3（X11/Wayland）+ GPU + Web + WebView + headless；`canvas_t` 预留其他后端 |
 | 测试 | `nsgotest` 模拟按键、输入、截图 | headless 树/布局检查 + `nax test` 单元测试 + Native PNG 快照 |
-| 工具链 | `nsgo` CLI 创建、热更新、打包、DevTools | 0.2.4 提供 native/gpu/webview 构建脚本和示例构建命令 |
+| 工具链 | `nsgo` CLI 创建、热更新、打包、DevTools | 0.2.5 提供 native/gpu/webview 构建脚本和示例构建命令 |
 
 NSGo 的“组件只运行一次 + 细粒度 signal”在超大型界面上更省，但对编译器/运行时要求更高。NaxUI 选择先实现可验证的 immediate-mode 路径：事件后重新执行视图函数，布局和绘制都是纯值操作，GC 回收旧树；这在 Nax 的 `.n` 模式（带 GC、协程调度）下实现成本低、行为可预测。后续可以在 `node_t.path` 和 signal 订阅的基础上做按路径的局部重绘。
 
@@ -461,10 +469,10 @@ NSGo 的“组件只运行一次 + 细粒度 signal”在超大型界面上更�
 
 布局是两阶段递归：
 
-1. `measure(node, avail)` 计算自然尺寸：文本按 UTF-8 字符估算宽度并换行，按钮按文本 + 内边距，容器累加子节点和 `gap`；
+1. `measure(node, avail)` 计算自然尺寸：Native/GPU 使用注入的 Pango advance 换行，Web/headless 使用确定性估算；按钮按文本 + 内边距，容器累加子节点和 `gap`；
 2. `arrange(node, path, x, y, w, h)` 生成 `box_t` 树：column 从上到下、row 从左到右；主轴按 `grow`/`shrink` 权重分配剩余空间，再用 `min_*`/`max_*` 夹紧；交叉轴按 `align_t` 定位，`fill()`/`stretch()` 撑满父内容。
 
-0.2.1 在这套两阶段布局上补了 `basis`、row wrap、grid 和滚动容器：`basis` 作为主轴初始尺寸，wrap 按父内容宽度分行，grid 按固定列数计算单元尺寸，滚动容器用 `scroll_y` 偏移子节点并在 paint/hit-test 时裁剪。文本宽度仍是近似值（ASCII 0.55em、CJK 1em），因此布局完全确定、跨后端一致、单元测试稳定；代价是字体差异会有几像素偏差。虚拟列表和嵌套滚动仍未实现。
+0.2.1 在这套两阶段布局上补了 `basis`、row wrap、grid 和滚动容器：`basis` 作为主轴初始尺寸，wrap 按父内容宽度分行，grid 按固定列数计算单元尺寸，滚动容器用 `scroll_y` 偏移子节点并在 paint/hit-test 时裁剪。0.2.5 把 Native/GPU 的文本宽度切换为 Pango 真实 advance；Web/headless 仍用 ASCII 0.55em、CJK 1em 的估算值，因此纯逻辑测试保持确定，桌面端则按实际字体换行。虚拟列表和嵌套滚动仍未实现。
 
 ### Web 事件协议
 
@@ -478,7 +486,7 @@ NSGo 的“组件只运行一次 + 细粒度 signal”在超大型界面上更�
 
 ### Native shim
 
-`native/shim.c` 负责 GTK3 窗口、输入与平台服务，并保留 X11 回退；`native/gl.c` 负责 GtkGLArea/EGL 的 GPU 渲染。C ABI 原语没有变化：
+`native/shim.c` 负责 GTK3 窗口、输入与平台服务，并保留 X11 回退；`native/gl.c` 负责 GtkGLArea/EGL 的 GPU 渲染；`native/text.c` 负责 Pango 度量/绘制和 GL 字符串纹理。C ABI 新增 `nu_measure_text`，其余原语没有变化：
 
 - `nu_open`/`nu_poll`/`nu_present`/`nu_close`：GTK3 窗口和事件，GTK 不可用时回退 X11；
 - `nu_rect`/`nu_stroke`/`nu_line`/`nu_text`/`nu_clear`：默认转发给 `gl.c` 的 `GtkGLArea` 渲染；`NAXUI_NATIVE=gl` 使用 X11 + EGL，`NAXUI_NATIVE=cairo` 使用 Cairo xlib surface；
@@ -505,11 +513,12 @@ Cairo 和 EGL/GLES2 都通过稳定 C ABI、`dlopen` 或显式函数指针调用
 
 ## 已验证
 
-- `nax test tests/tests.n`：39/39 通过；
+- `nax test tests/tests.n`：40/40 通过；
 - Web 计数器：`GET /health` 返回 `ok`；点击 `+1` 让计数从 0→1→2，Reset 回到 0；逐键输入 `张三` 后服务端重渲染，输入值、焦点路径、光标和选区都保持正确；
 - Todo：初始 3 项、2 项未完成；添加后变为 4 项、3 项未完成；切换首项完成状态后为 4 项、4 项未完成；删除后回到 3 项、3 项未完成；
 - Native：Xvfb 下窗口循环运行无崩溃；受控输入支持 IME UTF-8、preedit 状态、Tab 聚焦、方向键/Home/End、Shift 选区、Ctrl+A、Backspace/Delete、多行 Enter/上下行和鼠标定位；C 测试程序验证同进程及跨进程 UTF-8 剪贴板复制/粘贴；无头快照写出 480×620 PNG；
 - Native GTK3 窗口：Xvfb + Mesa llvmpipe 下 `native: GTK3 + GtkGLArea window backend (:91)` 正常启动并持续渲染；480×620 截图与 Cairo 路径逐像素比较平均误差约 0.401/255，白卡片、主色按钮、文本和进度条均存在；
+- Native 文本度量：Pango 实测 `Hello`/`你好`/`A` 在 16px 下分别为 41/32/10px；Native 无头 PNG 与 GL 字符串纹理缓存路径均正常出图，GTK 窗口截图仍包含完整文本；
 - Native 回退：`NAXUI_NATIVE=gl` 打印 `native: EGL/GLES2 window backend`，`NAXUI_NATIVE=cairo` 打印 `native: Cairo window backend`，两者都在 Xvfb 下持续运行；
 - Wayland：Weston headless backend 下设置 `GDK_BACKEND=wayland`，打印 `native: GTK3 + GtkGLArea window backend (wayland-naxui)` 并持续运行；
 - Showcase：680×1040 PNG，包含 grid、wrap、滚动和语义树示例，内容未溢出画布；
@@ -525,7 +534,7 @@ Cairo 和 EGL/GLES2 都通过稳定 C ABI、`dlopen` 或显式函数指针调用
 - Native 无障碍已发布 role/label/hint 语义树 JSON 到 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接尚未完成；
 - Native 窗口 GPU 路径是矩形/线段批处理 + Cairo 文字纹理合成，圆角用三角扇/折线弧段近似，还没有 glyph atlas、动画和图片管线；
 - WebView 只覆盖 Linux GTK3 + WebKitGTK 4.1，已打通 `postMessage` 双向消息，但仍没有 macOS/Windows 后端和打包；
-- 没有动画、主题系统、SVG/图标、图片、富文本和真实字体度量；
+- 没有动画、主题系统、SVG/图标、图片、富文本和 glyph atlas；
 - 没有窗口菜单、托盘、对话框、多窗口、热重载、打包/签名/更新；
 - Web 后端是整树重建，不支持并发用户隔离（状态在进程内全局）；
 - 原生后端只验证 Linux X11；macOS/Windows 需要各自的 shim 或 GPU 后端。
@@ -533,7 +542,7 @@ Cairo 和 EGL/GLES2 都通过稳定 C ABI、`dlopen` 或显式函数指针调用
 路线图优先级：
 
 1. AT-SPI/D-Bus 屏幕阅读器桥接；
-2. Pango/HarfBuzz 真实字体度量 + glyph atlas，替换 Cairo 文字纹理合成；
+2. HarfBuzz shaping + glyph atlas，替换逐字符串纹理；
 3. `node_t.path` + signal 订阅的局部重绘；
 4. macOS/Windows WebView 和后端、图片/图标、虚拟列表、富文本、动画/主题；
 5. 多窗口、菜单/托盘/对话框桌面 API、打包工具链。

@@ -1,9 +1,9 @@
-// Windowed EGL/GLES2 renderer for the native backend.
+// Windowed OpenGL/GLES2 renderer for the native backend.
 //
-// The X11 window, input, IME, clipboard and accessibility code stays in
-// shim.c; this file only replaces the Cairo xlib surface with an EGL window
-// surface and draws the same canvas_t primitives through GLES2. EGL/GLES are
-// loaded with dlopen, so building needs no development headers.
+// shim.c owns the GTK3/X11 window and input; this file draws canvas_t
+// primitives through GtkGLArea's context or an EGL surface. Text runs are
+// rendered by Pango into cached per-string textures. GL is loaded with dlopen,
+// so building needs no development headers.
 
 #include <dlfcn.h>
 #include <stdint.h>
@@ -117,33 +117,13 @@ typedef void (*PFN_glBindVertexArray)(GLuint);
 typedef void (*PFN_glDeleteVertexArrays)(int, const GLuint *);
 typedef GLenum (*PFN_glGetError)(void);
 
-typedef struct _cairo cairo_t;
-typedef struct _cairo_surface cairo_surface_t;
-
-extern cairo_t *cairo_create(cairo_surface_t *);
-extern void cairo_destroy(cairo_t *);
-extern void cairo_surface_destroy(cairo_surface_t *);
-extern cairo_surface_t *cairo_image_surface_create_for_data(unsigned char *, int, int, int, int);
-extern void cairo_surface_flush(cairo_surface_t *);
-extern void cairo_surface_mark_dirty(cairo_surface_t *);
-extern void cairo_set_source_rgba(cairo_t *, double, double, double, double);
-extern void cairo_rectangle(cairo_t *, double, double, double, double);
-extern void cairo_clip(cairo_t *);
-extern void cairo_show_text(cairo_t *, const char *);
-extern void cairo_select_font_face(cairo_t *, const char *, int, int);
-extern void cairo_set_font_size(cairo_t *, double);
-extern void cairo_move_to(cairo_t *, double, double);
-extern void cairo_save(cairo_t *);
-extern void cairo_restore(cairo_t *);
-
-#define CAIRO_FORMAT_ARGB32 0
-#define CAIRO_FONT_WEIGHT_NORMAL 0
-#define CAIRO_FONT_WEIGHT_BOLD 1
-#define CAIRO_FONT_SLANT_NORMAL 0
+int ntx_render_text(const char *text, int size, int bold, int rgb, int alpha,
+                    unsigned char **pixels, int *out_w, int *out_h);
 
 #define MAX_SHAPES 8192
 #define MAX_TEXTS 4096
 #define MAX_CLIPS 64
+#define MAX_TEXT_CACHE 256
 
 typedef struct {
     int is_line;
@@ -163,6 +143,17 @@ typedef struct {
 typedef struct {
     int x, y, w, h;
 } rect_t;
+
+typedef struct {
+    char *text;
+    int size;
+    int bold;
+    int rgb;
+    int alpha;
+    int w;
+    int h;
+    GLuint texture;
+} text_cache_t;
 
 static void *g_egl_lib = NULL;
 static void *g_gles_lib = NULL;
@@ -247,11 +238,12 @@ static GLuint g_text_vao = 0;
 static GLint g_text_pos = -1;
 static GLint g_text_uv = -1;
 static GLint g_text_sampler = -1;
-static GLuint g_text_texture = 0;
+static text_cache_t g_text_cache[MAX_TEXT_CACHE];
+static int g_text_cache_count = 0;
+static int g_text_cache_next = 0;
 
 static float *g_vertices = NULL;
 static int g_vertex_capacity = 0;
-static unsigned char *g_overlay = NULL;
 
 static void *load_symbol(void *lib, const char *name) {
     return lib ? dlsym(lib, name) : NULL;
@@ -430,13 +422,6 @@ static int init_text_program(void) {
     gl_enable_attrib(g_text_uv);
     gl_vertex_attrib(g_text_uv, 2, GL_FLOAT, GL_FALSE, 4 * (int) sizeof(float),
                      (void *) (2 * sizeof(float)));
-    gl_gen_textures(1, &g_text_texture);
-    if (!g_text_texture) return 0;
-    gl_bind_texture(GL_TEXTURE_2D, g_text_texture);
-    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     return 1;
 }
 
@@ -537,12 +522,6 @@ int ng_open(void *display, unsigned long window, int w, int h) {
     gl_viewport(0, 0, w, h);
     gl_enable(GL_BLEND);
     gl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    g_overlay = (unsigned char *) calloc((size_t) w * h * 4, 1);
-    if (!g_overlay) {
-        fprintf(stderr, "native: GL text overlay allocation failed\n");
-        release_gl();
-        return 0;
-    }
     g_active = 1;
     return 1;
 }
@@ -566,8 +545,6 @@ int ng_open_external(int w, int h, int desktop_gl) {
                 g_desktop_gl ? "libGL.so.1" : "libGLESv2.so.2");
         return 0;
     }
-    g_overlay = (unsigned char *) calloc((size_t) w * h * 4, 1);
-    if (!g_overlay) return 0;
     g_active = 1;
     return 1;
 }
@@ -719,58 +696,73 @@ static void flush_shapes(void) {
     gl_disable(GL_SCISSOR_TEST);
 }
 
-static void set_rgb(cairo_t *cr, int rgb, int alpha) {
-    cairo_set_source_rgba(cr, ((rgb >> 16) & 255) / 255.0, ((rgb >> 8) & 255) / 255.0,
-                          (rgb & 255) / 255.0, alpha / 255.0);
+static void evict_text_cache(text_cache_t *entry) {
+    if (entry->texture && gl_delete_textures) {
+        gl_delete_textures(1, &entry->texture);
+    }
+    free(entry->text);
+    memset(entry, 0, sizeof(*entry));
+}
+
+static text_cache_t *find_text_texture(text_cmd_t *cmd) {
+    for (int i = 0; i < g_text_cache_count; ++i) {
+        text_cache_t *c = &g_text_cache[i];
+        if (c->size == cmd->size && c->bold == cmd->bold && c->rgb == cmd->rgb &&
+            c->alpha == cmd->alpha && c->text && strcmp(c->text, cmd->text) == 0) {
+            return c;
+        }
+    }
+    int slot = 0;
+    int added = 0;
+    if (g_text_cache_count < MAX_TEXT_CACHE) {
+        slot = g_text_cache_count++;
+        added = 1;
+    } else {
+        slot = g_text_cache_next;
+        g_text_cache_next = (g_text_cache_next + 1) % MAX_TEXT_CACHE;
+        evict_text_cache(&g_text_cache[slot]);
+    }
+    unsigned char *pixels = NULL;
+    int width = 0;
+    int height = 0;
+    if (!ntx_render_text(cmd->text, cmd->size, cmd->bold, cmd->rgb, cmd->alpha,
+                         &pixels, &width, &height)) {
+        if (added) g_text_cache_count -= 1;
+        return NULL;
+    }
+    GLuint texture = 0;
+    gl_gen_textures(1, &texture);
+    if (!texture) {
+        free(pixels);
+        if (added) g_text_cache_count -= 1;
+        return NULL;
+    }
+    gl_bind_texture(GL_TEXTURE_2D, texture);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl_tex_image_2d(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+                    GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    free(pixels);
+    text_cache_t *entry = &g_text_cache[slot];
+    entry->text = strdup(cmd->text);
+    entry->size = cmd->size;
+    entry->bold = cmd->bold;
+    entry->rgb = cmd->rgb;
+    entry->alpha = cmd->alpha;
+    entry->w = width;
+    entry->h = height;
+    entry->texture = texture;
+    return entry;
 }
 
 static void draw_text_overlay(void) {
-    if (!g_active || g_text_count == 0 || !g_overlay) return;
-    memset(g_overlay, 0, (size_t) g_width * g_height * 4);
-    cairo_surface_t *surface = cairo_image_surface_create_for_data(
-        g_overlay, CAIRO_FORMAT_ARGB32, g_width, g_height, g_width * 4);
-    cairo_surface_mark_dirty(surface);
-    cairo_t *cr = cairo_create(surface);
-    for (int i = 0; i < g_text_count; ++i) {
-        text_cmd_t *t = &g_texts[i];
-        if (!t->text) continue;
-        cairo_save(cr);
-        cairo_rectangle(cr, t->clip_x, t->clip_y, t->clip_w, t->clip_h);
-        cairo_clip(cr);
-        cairo_select_font_face(cr, "Noto Sans CJK SC", CAIRO_FONT_SLANT_NORMAL,
-                               t->bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-        cairo_set_font_size(cr, t->size);
-        set_rgb(cr, t->rgb, t->alpha);
-        cairo_move_to(cr, t->x, t->y + t->size * 0.84);
-        cairo_show_text(cr, t->text);
-        cairo_restore(cr);
-    }
-    cairo_surface_flush(surface);
-    cairo_destroy(cr);
-    cairo_surface_destroy(surface);
-
-    // Cairo ARGB32 is BGRA on little-endian; GLES2 wants RGBA.
-    for (int i = 0; i < g_width * g_height; ++i) {
-        unsigned char b = g_overlay[i * 4];
-        g_overlay[i * 4] = g_overlay[i * 4 + 2];
-        g_overlay[i * 4 + 2] = b;
-    }
-    gl_bind_texture(GL_TEXTURE_2D, g_text_texture);
-    gl_tex_image_2d(GL_TEXTURE_2D, 0, GL_RGBA, g_width, g_height, 0,
-                    GL_RGBA, GL_UNSIGNED_BYTE, g_overlay);
-    static const float quad[] = {
-        -1.0f, 1.0f, 0.0f, 0.0f,
-         1.0f, 1.0f, 1.0f, 0.0f,
-        -1.0f, -1.0f, 0.0f, 1.0f,
-         1.0f, 1.0f, 1.0f, 0.0f,
-         1.0f, -1.0f, 1.0f, 1.0f,
-        -1.0f, -1.0f, 0.0f, 1.0f,
-    };
+    if (!g_active || g_text_count == 0) return;
     gl_use_program(g_text_program);
     if (g_desktop_gl && gl_bind_vertex_array) gl_bind_vertex_array(g_text_vao);
     gl_uniform1i(g_text_sampler, 0);
     gl_bind_buffer(GL_ARRAY_BUFFER, g_text_vbo);
-    gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
     gl_enable_attrib(g_text_pos);
     gl_vertex_attrib(g_text_pos, 2, GL_FLOAT, GL_FALSE, 4 * (int) sizeof(float),
                      (void *) 0);
@@ -778,7 +770,37 @@ static void draw_text_overlay(void) {
     gl_vertex_attrib(g_text_uv, 2, GL_FLOAT, GL_FALSE, 4 * (int) sizeof(float),
                      (void *) (2 * sizeof(float)));
     gl_blend_func(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    gl_draw_arrays(GL_TRIANGLES, 0, 6);
+    gl_enable(GL_SCISSOR_TEST);
+    for (int i = 0; i < g_text_count; ++i) {
+        text_cmd_t *t = &g_texts[i];
+        if (!t->text || t->clip_w <= 0 || t->clip_h <= 0) continue;
+        text_cache_t *cached = find_text_texture(t);
+        if (!cached) continue;
+        double x0 = t->x - 2;
+        double y0 = t->y - 2;
+        double x1 = x0 + cached->w;
+        double y1 = y0 + cached->h;
+        float quad[] = {
+            (float) (2.0 * x0 / g_width - 1.0), (float) (1.0 - 2.0 * y0 / g_height),
+            0.0f, 0.0f,
+            (float) (2.0 * x1 / g_width - 1.0), (float) (1.0 - 2.0 * y0 / g_height),
+            1.0f, 0.0f,
+            (float) (2.0 * x0 / g_width - 1.0), (float) (1.0 - 2.0 * y1 / g_height),
+            0.0f, 1.0f,
+            (float) (2.0 * x1 / g_width - 1.0), (float) (1.0 - 2.0 * y0 / g_height),
+            1.0f, 0.0f,
+            (float) (2.0 * x1 / g_width - 1.0), (float) (1.0 - 2.0 * y1 / g_height),
+            1.0f, 1.0f,
+            (float) (2.0 * x0 / g_width - 1.0), (float) (1.0 - 2.0 * y1 / g_height),
+            0.0f, 1.0f,
+        };
+        gl_scissor(t->clip_x, g_height - (t->clip_y + t->clip_h),
+                   t->clip_w, t->clip_h);
+        gl_bind_texture(GL_TEXTURE_2D, cached->texture);
+        gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
+        gl_draw_arrays(GL_TRIANGLES, 0, 6);
+    }
+    gl_disable(GL_SCISSOR_TEST);
     gl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
@@ -956,21 +978,22 @@ void ng_close(void) {
     if (g_text_vbo && gl_delete_buffers) gl_delete_buffers(1, &g_text_vbo);
     if (g_solid_vao && gl_delete_vertex_arrays) gl_delete_vertex_arrays(1, &g_solid_vao);
     if (g_text_vao && gl_delete_vertex_arrays) gl_delete_vertex_arrays(1, &g_text_vao);
-    if (g_text_texture && gl_delete_textures) gl_delete_textures(1, &g_text_texture);
+    for (int i = 0; i < g_text_cache_count; ++i) {
+        evict_text_cache(&g_text_cache[i]);
+    }
+    g_text_cache_count = 0;
+    g_text_cache_next = 0;
     if (g_solid_program && gl_delete_program) gl_delete_program(g_solid_program);
     if (g_text_program && gl_delete_program) gl_delete_program(g_text_program);
     g_solid_vbo = 0;
     g_text_vbo = 0;
     g_solid_vao = 0;
     g_text_vao = 0;
-    g_text_texture = 0;
     g_solid_program = 0;
     g_text_program = 0;
     free(g_vertices);
     g_vertices = NULL;
     g_vertex_capacity = 0;
-    free(g_overlay);
-    g_overlay = NULL;
     g_external = 0;
     g_gl_ready = 0;
     release_gl();
