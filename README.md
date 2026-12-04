@@ -2,17 +2,17 @@
 
 NaxUI 是面向 [Nax](https://github.com/naxlang/nax) 的 GUI 框架。它不是一个把别的 UI 体系翻译成 Nax 的绑定层，而是从 Nax 的值语义、类型前置语法、`struct`/`union`/`interface`/泛型、`mod` 包结构和 C FFI 出发，重新设计一套写起来像 Nax 的界面 API。
 
-当前版本 **0.2.3** 提供五种后端/适配器：
+当前版本 **0.2.4** 提供五种后端/适配器：
 
 - `naxui.web`：把同一棵节点树序列化为 HTML，用 `std/http` 接收事件并重新渲染；适合快速原型、远程预览和浏览器审查。
-- `naxui.native`：通过一个很小的 C shim 打开 X11 窗口；0.2.3 起默认用 EGL/GLES2 在窗口表面做 GPU 渲染，缺少 EGL 时自动回退 X11 + Cairo；也可以离屏渲染 PNG，便于 CI/无头环境。
+- `naxui.native`：默认通过 GTK3 + `GtkGLArea` 打开窗口，X11 和 Wayland 共用同一套 GL 渲染；GTK3 不可用时回退 X11 + EGL/GLES2，再回退 X11 + Cairo。也可以离屏渲染 PNG，便于 CI/无头环境。
 - `naxui.headless`：不创建 DOM、不打开窗口，直接输出节点树和布局盒，供测试、截图流水线或代码代理检查界面。
 - `naxui.gpu`：EGL/GLES2 离屏渲染后端，矩形/线段走 GPU，文字用 Cairo 合成；没有 EGL 时自动回退 Cairo。
 - `naxui.webview`：仓库内的 WebKitGTK 4.1 适配器，把 `web.html` 的页面装进原生窗口；不是另一个仓库。
 
 框架本身是一个 Nax library package（`naxui/package.toml`），示例放在同一个 package 的 `examples/` 下。
 
-版本线保持在 **0.2.x**；`0.3.0` 需要维护者明确告知后再升级，日常迭代只递增 patch 版本。
+版本线保持在 **0.2.x**；原计划的 0.3.0 已按维护者要求并入 0.2.6，日常迭代只递增 patch 版本。
 
 0.2 参考 MyGo 的交互和布局能力，补上了四块：
 
@@ -44,14 +44,22 @@ NaxUI 是面向 [Nax](https://github.com/naxlang/nax) 的 GUI 框架。它不是
 - **输入链路不变**：XIM/IME、剪贴板、选区、a11y 语义树仍由原 `native/shim.c` 处理，GPU 只替换绘制与 present。
 - **文本合成**：第一版窗口 GPU 路径把 Cairo 文字渲染到透明 RGBA 纹理，再叠加到 GPU 图形上；真实字体度量与 glyph atlas 放到后续版本。
 
+0.2.4 把 Native 窗口层切到 GTK3，并同时覆盖 Wayland：
+
+- **GTK3 + `GtkGLArea` 默认后端**：`native/shim.c` 用 `dlopen` 加载 GTK3/GDK，`native/gl.c` 以外部 GL context 模式接入 `GtkGLArea` 的 render 信号；桌面 GL 与 GLES2 分别加载 `libGL.so.1` / `libGLESv2.so.2`。
+- **Wayland 与 X11 共用窗口路径**：同一份 GTK3 代码在 X11 和 Wayland 上运行，`GtkIMContext` 负责输入法提交；文本 preedit 仍由 Nax 在光标位置绘制。
+- **后端选择**：默认 `gtk`；`NAXUI_NATIVE=gtk` 强制 GTK，`gl`/`x11` 强制旧的 X11 + EGL 路径，`cairo` 强制 X11 + Cairo，GTK 初始化失败会自动回退 X11。
+- **桌面 GL 兼容**：为 core profile 补齐 VAO、桌面着色器变体和延迟初始化，避免 `GtkGLArea` 下几何不可见。
+
 ## 快速开始
 
 ### 依赖
 
 - Nax `v0.7.4` 或更新版本（本仓库使用源码构建的 `nax-src/build/nax`）。
 - Web 后端只依赖 Nax 标准库 `std/http`。
-- Native 后端需要 Linux 上的 X11 与 Cairo 运行库：`libX11`、`libcairo`、`libxcb`；推荐同时安装 `libEGL.so.1` 与 `libGLESv2.so.2`（Mesa）以启用窗口 GPU 路径。构建 shim 需要 `gcc` 和 `ar`。
-- Native 的 EGL/GLES2 与 GPU 后端都用 `dlopen` 加载，不需要开发头文件；缺少 EGL 时自动回退 X11 + Cairo。
+- Native 默认后端需要 GTK3 运行库：`libgtk-3.so.0`、`libgdk-3.so.0` 和 `libGL.so.1`；Wayland 需要可用的 GDK Wayland backend。
+- X11/Cairo 回退仍需要 `libX11`、`libcairo`、`libxcb`，推荐安装 `libEGL.so.1` 与 `libGLESv2.so.2`（Mesa）。构建 shim 需要 `gcc` 和 `ar`。
+- Native 的 GTK3、EGL/GLES2 与 GPU 后端都用 `dlopen` 加载，不需要开发头文件；GTK3 不可用时自动回退 X11。
 - WebView 后端在 Linux 需要 GTK3 与 WebKitGTK 4.1 运行库：`libgtk-3.so.0`、`libwebkit2gtk-4.1.so.0`。
 - 中文字体建议安装 Noto Sans CJK SC（本仓库的快照使用它）。
 
@@ -102,13 +110,17 @@ cd naxui
 1. 用 `gcc -fPIC` 编译 `naxui/native/shim.c` 和 `naxui/native/gl.c`；
 2. 用 `ar` 打包成 `naxui/native/lib/libnaxui_native.a`；
 3. 用 `--ld /usr/bin/ld` 和显式 `--ldflags` 链接 X11/Cairo 动态库与 `-ldl -lm`；
-4. 启动时打印 `native: EGL/GLES2 window backend` 或 `native: Cairo window backend`。
+4. 启动时打印 `native: GTK3 + GtkGLArea window backend`；回退时打印 `native: EGL/GLES2 window backend` 或 `native: Cairo window backend`。
 
-强制使用旧的 Cairo 窗口路径：
+强制后端：
 
 ```bash
+NAXUI_NATIVE=gtk ./native_counter
+NAXUI_NATIVE=gl ./native_counter
 NAXUI_NATIVE=cairo ./native_counter
 ```
+
+Wayland 下不需要额外代码，GTK 会使用当前 `WAYLAND_DISPLAY`；没有 Wayland 时使用 `DISPLAY`。
 
 如果没有 `DISPLAY`，程序仍会先写出 `naxui-native.png`，然后打印无显示器的提示并退出。CI 可以直接把这一步当作截图任务。
 
@@ -295,7 +307,7 @@ web.serve(view, 8080, 'Title')
 
 ```nax
 import naxui.native as native
-native.run('Title', 480, 560, view)      // X11 + EGL/GLES2（Cairo 回退）
+native.run('Title', 480, 560, view)      // GTK3 + GtkGLArea（X11/Wayland）
 native.snapshot(view(), 480, 560, 'x.png') // 无头 PNG
 ```
 
@@ -356,7 +368,7 @@ flowchart TD
     Tree --> Layout["layout: flex/grid/scroll + 文本换行"]
     Layout --> Boxes["box_t 布局盒"]
     Boxes --> Paint["core.paint(canvas_t)"]
-    Paint --> Native["native.surface_t -> X11 + EGL/GLES2（Cairo 回退）"]
+    Paint --> Native["native.surface_t -> GTK3 + GtkGLArea（X11/Wayland）"]
     Paint --> GPU["gpu.surface_t -> EGL/GLES2 + Cairo 文字"]
     Tree --> HTML["web.html -> HTML/CSS"]
     HTML --> HTTP["std/http: GET / + POST /event"]
@@ -382,8 +394,8 @@ naxui/
       html.n               # HTML/CSS 序列化、内联事件脚本
   native/
     native.n               # C FFI、canvas_t 实现、窗口循环、PNG 快照
-    shim.c                 # X11 窗口/输入/IME/剪贴板/a11y + Cairo 回退
-    gl.c                   # EGL/GLES2 窗口表面渲染（GPU 主路径）
+    shim.c                 # GTK3 窗口/输入/IME/剪贴板/a11y + X11/Cairo 回退
+    gl.c                   # GtkGLArea/EGL 的 GL 渲染与呈现
   gpu/
     gpu.n                  # EGL/GLES2 canvas_t 实现、PNG 快照
     shim.c                 # EGL/GLES2 + Cairo 文字合成 C shim
@@ -409,11 +421,11 @@ naxui/
 
 ## 与 MyGo 的比较
 
-| 维度 | MyGo | NaxUI 0.2.3 |
+| 维度 | MyGo | NaxUI 0.2.4 |
 | --- | --- | --- |
 | 视图模型 | 视图是应用状态的 Go 函数；原生 UI 通过 `ui.Column(c).Children(func(){...})` 命令式构造 | 视图是 `fn():node_t`；`node_t` 值链返回新树，子节点是真正的 `[node_t]` |
 | 状态 | Go 闭包/字段 | `signal<T>` + 普通 Nax `struct` |
-| 原生渲染 | Go 自绘 GPU，不依赖 WebView | X11 窗口 + EGL/GLES2 GPU 主路径，Cairo 自动回退；Nax 负责布局和绘制指令 |
+| 原生渲染 | Go 自绘 GPU，不依赖 WebView | GTK3 + `GtkGLArea` GPU 主路径（X11/Wayland），X11 EGL 与 Cairo 回退；Nax 负责布局和绘制指令 |
 | Web 模式 | 系统 WebView 承载网页，Go 通过生成的 TS 客户端通信 | 同一棵节点树序列化为 HTML；HTTP Web 和仓库内 WebKitGTK WebView 两种承载方式 |
 | 事件 | `Clicked()` 轮询式 API | `event_t` tagged union + `on_click`/`on_input`/`on_change` 闭包 |
 | 交互/布局 | flexbox/grid、GPU 动画、原生 IME、无障碍 | flex 子集 + basis/wrap/grid/滚动、Native IME/preedit/剪贴板/多行、Native 无障碍语义树、Web `aria-*` |
@@ -423,14 +435,14 @@ NaxUI 借用了 MyGo 最重要的判断：**视图就是状态的函数**。区�
 
 ## 与 NSGo 的比较
 
-| 维度 | NSGo | NaxUI 0.2.3 |
+| 维度 | NSGo | NaxUI 0.2.4 |
 | --- | --- | --- |
 | 组件 | `func Root(cx *core.Scope) core.Node`，组件只运行一次 | 组件就是返回 `node_t` 的 Nax 函数；默认每次事件重新执行 |
 | 更新 | signal 只更新读取它的部分，保留节点树 | 先做事件驱动的整树重建；signal 订阅为未来细粒度更新留接口 |
 | 样式/布局 | flexbox、grid、CSS/Tailwind、主题、动画 | column/row/grid + grow/shrink/basis/wrap/min/max/stretch、滚动容器、文本换行；Web 端用内联 CSS |
-| 平台 | 各平台原生控件，覆盖桌面/移动/手表/小程序 | 0.2.3 聚焦 Linux X11 + GPU + Web + WebView + headless；`canvas_t` 预留其他后端 |
+| 平台 | 各平台原生控件，覆盖桌面/移动/手表/小程序 | 0.2.4 覆盖 Linux GTK3（X11/Wayland）+ GPU + Web + WebView + headless；`canvas_t` 预留其他后端 |
 | 测试 | `nsgotest` 模拟按键、输入、截图 | headless 树/布局检查 + `nax test` 单元测试 + Native PNG 快照 |
-| 工具链 | `nsgo` CLI 创建、热更新、打包、DevTools | 0.2.3 提供 native/gpu/webview 构建脚本和示例构建命令 |
+| 工具链 | `nsgo` CLI 创建、热更新、打包、DevTools | 0.2.4 提供 native/gpu/webview 构建脚本和示例构建命令 |
 
 NSGo 的“组件只运行一次 + 细粒度 signal”在超大型界面上更省，但对编译器/运行时要求更高。NaxUI 选择先实现可验证的 immediate-mode 路径：事件后重新执行视图函数，布局和绘制都是纯值操作，GC 回收旧树；这在 Nax 的 `.n` 模式（带 GC、协程调度）下实现成本低、行为可预测。后续可以在 `node_t.path` 和 signal 订阅的基础上做按路径的局部重绘。
 
@@ -466,10 +478,10 @@ NSGo 的“组件只运行一次 + 细粒度 signal”在超大型界面上更�
 
 ### Native shim
 
-`native/shim.c` 负责 X11 窗口、输入与平台服务，`native/gl.c` 负责窗口 GPU 表面。C ABI 原语没有变化：
+`native/shim.c` 负责 GTK3 窗口、输入与平台服务，并保留 X11 回退；`native/gl.c` 负责 GtkGLArea/EGL 的 GPU 渲染。C ABI 原语没有变化：
 
-- `nu_open`/`nu_poll`/`nu_present`/`nu_close`：X11 窗口和事件；
-- `nu_rect`/`nu_stroke`/`nu_line`/`nu_text`/`nu_clear`：默认转发给 `gl.c` 的 EGL/GLES2 渲染；`NAXUI_NATIVE=cairo` 或 EGL 初始化失败时走 Cairo xlib surface；
+- `nu_open`/`nu_poll`/`nu_present`/`nu_close`：GTK3 窗口和事件，GTK 不可用时回退 X11；
+- `nu_rect`/`nu_stroke`/`nu_line`/`nu_text`/`nu_clear`：默认转发给 `gl.c` 的 `GtkGLArea` 渲染；`NAXUI_NATIVE=gl` 使用 X11 + EGL，`NAXUI_NATIVE=cairo` 使用 Cairo xlib surface；
 - `ng_open`/`ng_present`/`ng_close`：创建 EGL window surface、批量提交矩形/线段、把 Cairo 文字叠加为 RGBA 纹理并 `eglSwapBuffers`；
 - XIM/Xutf8LookupString：接收输入法提交的 UTF-8 文本；preedit 回调在光标处叠加预编辑文本，Shift/Ctrl+A/方向键/Home/End/Delete 和鼠标位置进入同一套编辑循环；
 - `nu_set_clipboard`/`nu_request_paste`：拥有 X11 `CLIPBOARD` 选择，处理 `SelectionRequest`/`SelectionNotify`，Ctrl+C/X/V 走同一套 UTF-8 文本路径；
@@ -497,7 +509,9 @@ Cairo 和 EGL/GLES2 都通过稳定 C ABI、`dlopen` 或显式函数指针调用
 - Web 计数器：`GET /health` 返回 `ok`；点击 `+1` 让计数从 0→1→2，Reset 回到 0；逐键输入 `张三` 后服务端重渲染，输入值、焦点路径、光标和选区都保持正确；
 - Todo：初始 3 项、2 项未完成；添加后变为 4 项、3 项未完成；切换首项完成状态后为 4 项、4 项未完成；删除后回到 3 项、3 项未完成；
 - Native：Xvfb 下窗口循环运行无崩溃；受控输入支持 IME UTF-8、preedit 状态、Tab 聚焦、方向键/Home/End、Shift 选区、Ctrl+A、Backspace/Delete、多行 Enter/上下行和鼠标定位；C 测试程序验证同进程及跨进程 UTF-8 剪贴板复制/粘贴；无头快照写出 480×620 PNG；
-- Native GPU 窗口：Xvfb + Mesa llvmpipe 下 `native: EGL/GLES2 window backend` 正常启动并持续 swap；480×620 窗口截图与 Cairo 路径逐像素比较平均误差 0.34/255，白卡片、主色按钮、文本和进度条均存在；XTest 点击 `+1` 后计数区域正确重绘；`NAXUI_NATIVE=cairo` 路径同样通过；
+- Native GTK3 窗口：Xvfb + Mesa llvmpipe 下 `native: GTK3 + GtkGLArea window backend (:91)` 正常启动并持续渲染；480×620 截图与 Cairo 路径逐像素比较平均误差约 0.401/255，白卡片、主色按钮、文本和进度条均存在；
+- Native 回退：`NAXUI_NATIVE=gl` 打印 `native: EGL/GLES2 window backend`，`NAXUI_NATIVE=cairo` 打印 `native: Cairo window backend`，两者都在 Xvfb 下持续运行；
+- Wayland：Weston headless backend 下设置 `GDK_BACKEND=wayland`，打印 `native: GTK3 + GtkGLArea window backend (wayland-naxui)` 并持续运行；
 - Showcase：680×1040 PNG，包含 grid、wrap、滚动和语义树示例，内容未溢出画布；
 - GPU：EGL/GLES2 可用时写出 520×380 `naxui-gpu.png`；圆角矩形/描边走 GPU 几何，缺角像素与圆角边界已抽样验证；缺少 EGL 时自动回退 Cairo；
 - WebView：Xvfb 下 GTK3/WebKitGTK 4.1 窗口循环运行，静态 HTML、`eval`、页面→native→页面双向消息桥均已验证。
@@ -511,7 +525,7 @@ Cairo 和 EGL/GLES2 都通过稳定 C ABI、`dlopen` 或显式函数指针调用
 - Native 无障碍已发布 role/label/hint 语义树 JSON 到 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接尚未完成；
 - Native 窗口 GPU 路径是矩形/线段批处理 + Cairo 文字纹理合成，圆角用三角扇/折线弧段近似，还没有 glyph atlas、动画和图片管线；
 - WebView 只覆盖 Linux GTK3 + WebKitGTK 4.1，已打通 `postMessage` 双向消息，但仍没有 macOS/Windows 后端和打包；
-- 没有动画、主题系统、SVG/图标、图片、富文本和字体度量；
+- 没有动画、主题系统、SVG/图标、图片、富文本和真实字体度量；
 - 没有窗口菜单、托盘、对话框、多窗口、热重载、打包/签名/更新；
 - Web 后端是整树重建，不支持并发用户隔离（状态在进程内全局）；
 - 原生后端只验证 Linux X11；macOS/Windows 需要各自的 shim 或 GPU 后端。
@@ -520,10 +534,9 @@ Cairo 和 EGL/GLES2 都通过稳定 C ABI、`dlopen` 或显式函数指针调用
 
 1. AT-SPI/D-Bus 屏幕阅读器桥接；
 2. Pango/HarfBuzz 真实字体度量 + glyph atlas，替换 Cairo 文字纹理合成；
-3. GTK3 + `GtkGLArea` + `GtkIMContext`/Wayland 后端，与 MyGo Linux 栈对齐；
-4. `node_t.path` + signal 订阅的局部重绘；
-5. macOS/Windows WebView 和后端、图片/图标、虚拟列表、富文本、动画/主题；
-6. 多窗口、菜单/托盘/对话框桌面 API、打包工具链。
+3. `node_t.path` + signal 订阅的局部重绘；
+4. macOS/Windows WebView 和后端、图片/图标、虚拟列表、富文本、动画/主题；
+5. 多窗口、菜单/托盘/对话框桌面 API、打包工具链。
 
 ## 许可
 

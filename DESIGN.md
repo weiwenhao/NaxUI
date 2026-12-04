@@ -1,6 +1,6 @@
 # NaxUI 设计札记
 
-这份文档记录 0.2 / 0.2.1 / 0.2.2 / 0.2.3 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
+这份文档记录 0.2 / 0.2.1 / 0.2.2 / 0.2.3 / 0.2.4 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
 
 ## 1. 先让节点树成为 Nax 的值
 
@@ -83,16 +83,21 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 
 仍未实现虚拟列表、嵌套滚动和完整 CSS flex/grid 语义；这些需要更完整的约束传播和滚动状态，但不要求推翻节点 API。
 
-## 6. Native 为什么从 X11 + Cairo 切到 X11 + EGL/GLES2
+## 6. Native 为什么从 X11 + Cairo 走到 GTK3 + GtkGLArea
 
 - 0.1 先选 X11 + Cairo，是因为目标环境已有运行库、Cairo 能直接输出 PNG、X11 事件循环足够验证点击/复选框/IME/重绘链路；
 - 0.2.3 把窗口呈现换成 EGL/GLES2：`native/gl.c` 用 `eglCreateWindowSurface` 在同一个 X11 `Window` 上建 GLES2 surface，矩形/线段走与 `gpu/shim.c` 相同的批处理和 scissor 裁剪；
 - X11 窗口、XIM/IME、`CLIPBOARD`、`_NAXUI_A11Y` 留在 `native/shim.c`，因此 GPU 化只替换绘制与 present，不改输入和平台服务；
 - EGL/GLES2 通过 `dlopen` 加载，缺少 `libEGL.so.1`/`libGLESv2.so.2` 时自动回退 Cairo；`NAXUI_NATIVE=cairo` 可强制旧路径，方便 CI 和驱动排查。
+- 0.2.4 把默认窗口后端换成 GTK3 + `GtkGLArea`：Wayland 已成为 Linux 桌面主路径，X11 窗口无法直接获得 Wayland 的输入法/剪贴板语义；
+- GTK3 仍通过 `dlopen` 加载，`GtkGLArea` 持有 GL context，`native/gl.c` 只负责 VAO、桌面 GL/GLES2 着色器、矩形和文字批处理；GTK 负责窗口、present、键盘、`GtkIMContext` 与剪贴板；
+- 旧路径没有被删除：`NAXUI_NATIVE=gl` 保持 X11 + EGL，`NAXUI_NATIVE=cairo` 保持 X11 + Cairo；GTK 初始化失败时自动回退 X11，便于缺少 GTK 的运行环境和驱动排查。
 
 0.2.1 用 XIM/Xutf8LookupString 接收输入法提交的 UTF-8，编辑循环支持选区、Home/End/Delete、鼠标定位和滚轮；role/label/hint 会生成语义树 JSON 并发布到 `_NAXUI_A11Y`。0.2.2 把 XIM 升级为 `XIMPreeditCallbacks`：预编辑文本、下划线和候选框 spot 由 Nax 在光标处绘制，XIM 不接受回调时退回 `XIMPreeditNothing`；同时拥有 X11 `CLIPBOARD` 选择并处理 `SelectionRequest`/`SelectionNotify`，Ctrl+C/X/V 与 IME 提交共用一套 UTF-8 文本路径。
 
 0.2.3 的窗口 GPU 路径先用 Cairo 把文字渲染到透明 RGBA 纹理，再作为全屏四边形叠加到 GPU 图形上；这样不需要每帧 readback，也保留了现有字体渲染。离屏 `gpu` 包仍走 pbuffer + readback + Cairo 文字 + PNG，两个后端共享同一套 `canvas_t`，窗口层和核心布局不需要知道 GPU 细节。
+
+0.2.4 保留这套 GL 批处理，只把 context 的拥有者从 EGL surface 换成 `GtkGLArea`。桌面 OpenGL core profile 需要 VAO，且 GLSL 版本/精度限定符与 GLES2 不同，所以 `native/gl.c` 增加外部 context 模式、桌面着色器变体和延迟初始化；`GtkGLArea` 的 `render` 信号到来时才清屏、上传文字纹理并绘制。这样 Wayland 和 X11 只影响 GTK 的窗口实现，渲染路径不分叉。
 
 这不是最终形态。真正的跨平台桌面后端还需要 macOS/Windows 窗口层、真实字体度量、AT-SPI 屏幕阅读器和更完整的 GPU 管线；`canvas_t` 和 `surface_t` 是这些工作的插入点。
 
@@ -110,13 +115,13 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 
 ## 8. 0.2.x 对 MyGo 的参照
 
-MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 0.2.3 把 Native 主路径换成 X11 + EGL/GLES2：GPU 加速已经落地，但仍由 X11 管理窗口和输入，比整体切 GTK3 的回归面小；GTK3 + `GtkGLArea` + Wayland 作为下一阶段独立后端。无头 CI 继续用 Cairo image surface 输出 PNG，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
+MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 先用 X11 + EGL/GLES2 验证 GPU 加速，0.2.4 再把默认窗口后端切到 GTK3 + `GtkGLArea` + `GtkIMContext`，同时覆盖 X11 和 Wayland，并保留旧路径作为回退。无头 CI 继续用 Cairo image surface 输出 PNG，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
 
-从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.3 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 AT-SPI 桥接、真实字体度量和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
+从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.4 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 AT-SPI 桥接、真实字体度量和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
 
 ## 9. 已知取舍
 
-- 文本宽度是估算值，不是字体真实 advance；不同字体会有几像素差异；
+- 文本宽度是估算值，不是字体真实 advance；不同字体会有几像素差异；0.2.5 将接入 Pango 度量；
 - Native 已支持 IME 提交/preedit、剪贴板、多行输入、选区、Home/End/Delete、鼠标定位和滚轮；Web 输入逐键提交并在重渲染后恢复焦点、光标和选区；
 - 布局已支持 `basis`、row wrap、grid 和滚动容器，但没有虚拟列表、嵌套滚动和完整 CSS 语义；
 - Native 已生成 role/label/hint 语义树并发布 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接未完成；Web 有 `aria-*` 基础；
@@ -126,8 +131,8 @@ MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango�
 - 没有并发渲染锁；Native 单窗口单线程，Web 由 `std/http` 协程调度；
 - `signal_t<T>` 的订阅是同步调用，没有批处理/去重。
 
-这些取舍在 0.2.3 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
+这些取舍在 0.2.4 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
 
 ## 10. 版本策略
 
-当前版本线停留在 **0.2.x**。日常修复和兼容性增强只递增 patch 版本；**0.3.0 需要维护者明确告知后再升级**，不在 agent 的自主决策范围内。
+当前版本线停留在 **0.2.x**。日常修复和兼容性增强只递增 patch 版本；原计划的 0.3.0 已按维护者要求拆入 0.2.5 / 0.2.6，不再发布 0.3.0。

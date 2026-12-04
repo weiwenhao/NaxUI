@@ -112,6 +112,9 @@ typedef void (*PFN_glTexParameteri)(GLenum, GLenum, int);
 typedef void (*PFN_glDeleteTextures)(int, const GLuint *);
 typedef void (*PFN_glDeleteBuffers)(int, const GLuint *);
 typedef void (*PFN_glDeleteProgram)(GLuint);
+typedef void (*PFN_glGenVertexArrays)(int, GLuint *);
+typedef void (*PFN_glBindVertexArray)(GLuint);
+typedef void (*PFN_glDeleteVertexArrays)(int, const GLuint *);
 typedef GLenum (*PFN_glGetError)(void);
 
 typedef struct _cairo cairo_t;
@@ -208,14 +211,22 @@ static PFN_glTexParameteri gl_tex_parameteri;
 static PFN_glDeleteTextures gl_delete_textures;
 static PFN_glDeleteBuffers gl_delete_buffers;
 static PFN_glDeleteProgram gl_delete_program;
+static PFN_glGenVertexArrays gl_gen_vertex_arrays;
+static PFN_glBindVertexArray gl_bind_vertex_array;
+static PFN_glDeleteVertexArrays gl_delete_vertex_arrays;
 static PFN_glGetError gl_get_error;
 
 static int g_active = 0;
+static int g_external = 0;
+static int g_desktop_gl = 0;
+static int g_gl_ready = 0;
 static int g_width = 0;
 static int g_height = 0;
 static int g_shape_count = 0;
 static int g_text_count = 0;
 static int g_clip_count = 0;
+static int g_clear_pending = 0;
+static int g_clear_rgb = 0xffffff;
 static rect_t g_clips[MAX_CLIPS];
 static shape_t g_shapes[MAX_SHAPES];
 static text_cmd_t g_texts[MAX_TEXTS];
@@ -226,11 +237,13 @@ static EGLContext g_context = NULL;
 
 static GLuint g_solid_program = 0;
 static GLuint g_solid_vbo = 0;
+static GLuint g_solid_vao = 0;
 static GLint g_solid_pos = -1;
 static GLint g_solid_col = -1;
 
 static GLuint g_text_program = 0;
 static GLuint g_text_vbo = 0;
+static GLuint g_text_vao = 0;
 static GLint g_text_pos = -1;
 static GLint g_text_uv = -1;
 static GLint g_text_sampler = -1;
@@ -277,7 +290,8 @@ static int load_egl(void) {
 
 static int load_gles(void) {
     if (g_gles_lib) return 1;
-    g_gles_lib = dlopen("libGLESv2.so.2", RTLD_NOW);
+    g_gles_lib = dlopen(g_desktop_gl ? "libGL.so.1" : "libGLESv2.so.2",
+                        RTLD_NOW | RTLD_GLOBAL);
     if (!g_gles_lib) return 0;
 #define LOAD(var, sym) \
     do { *(void **) (&var) = load_symbol(g_gles_lib, sym); if (!var) return 0; } while (0)
@@ -314,6 +328,11 @@ static int load_gles(void) {
     LOAD(gl_delete_buffers, "glDeleteBuffers");
     LOAD(gl_delete_program, "glDeleteProgram");
     LOAD(gl_get_error, "glGetError");
+    if (g_desktop_gl) {
+        LOAD(gl_gen_vertex_arrays, "glGenVertexArrays");
+        LOAD(gl_bind_vertex_array, "glBindVertexArray");
+        LOAD(gl_delete_vertex_arrays, "glDeleteVertexArrays");
+    }
 #undef LOAD
     return gl_viewport && gl_clear_color && gl_clear && gl_enable && gl_disable &&
            gl_blend_func && gl_create_shader && gl_shader_source && gl_compile_shader &&
@@ -338,11 +357,14 @@ static int init_solid_program(void) {
     static const char *vertex =
         "attribute vec2 a_pos; attribute vec4 a_col; varying vec4 v_col;"
         "void main(){v_col=a_col;gl_Position=vec4(a_pos,0.0,1.0);}";
-    static const char *fragment =
+    static const char *fragment_es =
         "precision mediump float; varying vec4 v_col;"
         "void main(){gl_FragColor=v_col;}";
+    static const char *fragment_gl =
+        "varying vec4 v_col; void main(){gl_FragColor=v_col;}";
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vertex);
-    GLuint fs = compile_shader(GL_FRAGMENT_SHADER, fragment);
+    GLuint fs = compile_shader(GL_FRAGMENT_SHADER,
+                               g_desktop_gl ? fragment_gl : fragment_es);
     if (!vs || !fs) return 0;
     g_solid_program = gl_create_program();
     gl_attach_shader(g_solid_program, vs);
@@ -352,6 +374,9 @@ static int init_solid_program(void) {
     if (gl_get_programiv) gl_get_programiv(g_solid_program, 0x8B82, &ok);
     if (!ok) return 0;
     gl_use_program(g_solid_program);
+    if (g_desktop_gl && gl_bind_vertex_array && g_solid_vao) {
+        gl_bind_vertex_array(g_solid_vao);
+    }
     g_solid_pos = gl_get_attrib_location(g_solid_program, "a_pos");
     g_solid_col = gl_get_attrib_location(g_solid_program, "a_col");
     if (g_solid_pos < 0 || g_solid_col < 0) return 0;
@@ -371,11 +396,15 @@ static int init_text_program(void) {
     static const char *vertex =
         "attribute vec2 a_pos; attribute vec2 a_uv; varying vec2 v_uv;"
         "void main(){v_uv=a_uv;gl_Position=vec4(a_pos,0.0,1.0);}";
-    static const char *fragment =
+    static const char *fragment_es =
         "precision mediump float; varying vec2 v_uv; uniform sampler2D u_tex;"
         "void main(){gl_FragColor=texture2D(u_tex,v_uv);}";
+    static const char *fragment_gl =
+        "varying vec2 v_uv; uniform sampler2D u_tex;"
+        "void main(){gl_FragColor=texture2D(u_tex,v_uv);}";
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vertex);
-    GLuint fs = compile_shader(GL_FRAGMENT_SHADER, fragment);
+    GLuint fs = compile_shader(GL_FRAGMENT_SHADER,
+                               g_desktop_gl ? fragment_gl : fragment_es);
     if (!vs || !fs) return 0;
     g_text_program = gl_create_program();
     gl_attach_shader(g_text_program, vs);
@@ -385,6 +414,9 @@ static int init_text_program(void) {
     if (gl_get_programiv) gl_get_programiv(g_text_program, 0x8B82, &ok);
     if (!ok) return 0;
     gl_use_program(g_text_program);
+    if (g_desktop_gl && gl_bind_vertex_array && g_text_vao) {
+        gl_bind_vertex_array(g_text_vao);
+    }
     g_text_pos = gl_get_attrib_location(g_text_program, "a_pos");
     g_text_uv = gl_get_attrib_location(g_text_program, "a_uv");
     g_text_sampler = gl_get_uniform_location(g_text_program, "u_tex");
@@ -456,6 +488,7 @@ int ng_open(void *display, unsigned long window, int w, int h) {
     g_shape_count = 0;
     g_text_count = 0;
     g_clip_count = 0;
+    g_clear_pending = 0;
     g_vertex_capacity = 0;
     if (!load_egl()) {
         fprintf(stderr, "native: cannot load libEGL.so.1\n");
@@ -514,6 +547,48 @@ int ng_open(void *display, unsigned long window, int w, int h) {
     return 1;
 }
 
+// Attach to a GL context owned by the host (GtkGLArea). The caller must make
+// the context current before the first ng_present() call.
+int ng_open_external(int w, int h, int desktop_gl) {
+    if (g_active) return 1;
+    g_external = 1;
+    g_desktop_gl = desktop_gl ? 1 : 0;
+    g_gl_ready = 0;
+    g_width = w;
+    g_height = h;
+    g_shape_count = 0;
+    g_text_count = 0;
+    g_clip_count = 0;
+    g_clear_pending = 0;
+    g_vertex_capacity = 0;
+    if (!load_gles()) {
+        fprintf(stderr, "native: cannot load %s\n",
+                g_desktop_gl ? "libGL.so.1" : "libGLESv2.so.2");
+        return 0;
+    }
+    g_overlay = (unsigned char *) calloc((size_t) w * h * 4, 1);
+    if (!g_overlay) return 0;
+    g_active = 1;
+    return 1;
+}
+
+static int init_external_gl(void) {
+    if (g_gl_ready) return 1;
+    gl_viewport(0, 0, g_width, g_height);
+    gl_enable(GL_BLEND);
+    gl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (g_desktop_gl && gl_gen_vertex_arrays) {
+        gl_gen_vertex_arrays(1, &g_solid_vao);
+        gl_gen_vertex_arrays(1, &g_text_vao);
+    }
+    if (!init_solid_program() || !init_text_program()) {
+        fprintf(stderr, "native: GTK GL shader setup failed\n");
+        return 0;
+    }
+    g_gl_ready = 1;
+    return 1;
+}
+
 int ng_active(void) {
     return g_active;
 }
@@ -559,6 +634,7 @@ static void flush_shapes(void) {
     }
     if (!g_vertices) return;
     gl_use_program(g_solid_program);
+    if (g_desktop_gl && gl_bind_vertex_array) gl_bind_vertex_array(g_solid_vao);
     gl_bind_buffer(GL_ARRAY_BUFFER, g_solid_vbo);
     gl_enable_attrib(g_solid_pos);
     gl_vertex_attrib(g_solid_pos, 2, GL_FLOAT, GL_FALSE, 6 * (int) sizeof(float),
@@ -691,6 +767,7 @@ static void draw_text_overlay(void) {
         -1.0f, -1.0f, 0.0f, 1.0f,
     };
     gl_use_program(g_text_program);
+    if (g_desktop_gl && gl_bind_vertex_array) gl_bind_vertex_array(g_text_vao);
     gl_uniform1i(g_text_sampler, 0);
     gl_bind_buffer(GL_ARRAY_BUFFER, g_text_vbo);
     gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
@@ -707,6 +784,11 @@ static void draw_text_overlay(void) {
 
 void ng_clear(int rgb) {
     if (!g_active) return;
+    if (g_external) {
+        g_clear_pending = 1;
+        g_clear_rgb = rgb;
+        return;
+    }
     gl_clear_color(((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f,
                    (rgb & 255) / 255.0f, 1.0f);
     gl_clear(GL_COLOR_BUFFER_BIT);
@@ -833,9 +915,26 @@ void ng_pop_clip(void) {
 
 void ng_present(void) {
     if (!g_active) return;
+    if (g_external && !init_external_gl()) {
+        for (int i = 0; i < g_text_count; ++i) {
+            free(g_texts[i].text);
+            g_texts[i].text = NULL;
+        }
+        g_shape_count = 0;
+        g_text_count = 0;
+        g_clip_count = 0;
+        return;
+    }
+    if (g_external && g_clear_pending) {
+        gl_clear_color(((g_clear_rgb >> 16) & 255) / 255.0f,
+                       ((g_clear_rgb >> 8) & 255) / 255.0f,
+                       (g_clear_rgb & 255) / 255.0f, 1.0f);
+        gl_clear(GL_COLOR_BUFFER_BIT);
+        g_clear_pending = 0;
+    }
     flush_shapes();
     draw_text_overlay();
-    egl_swap_buffers(g_display, g_surface);
+    if (!g_external) egl_swap_buffers(g_display, g_surface);
     for (int i = 0; i < g_text_count; ++i) {
         free(g_texts[i].text);
         g_texts[i].text = NULL;
@@ -855,11 +954,15 @@ void ng_close(void) {
     }
     if (g_solid_vbo && gl_delete_buffers) gl_delete_buffers(1, &g_solid_vbo);
     if (g_text_vbo && gl_delete_buffers) gl_delete_buffers(1, &g_text_vbo);
+    if (g_solid_vao && gl_delete_vertex_arrays) gl_delete_vertex_arrays(1, &g_solid_vao);
+    if (g_text_vao && gl_delete_vertex_arrays) gl_delete_vertex_arrays(1, &g_text_vao);
     if (g_text_texture && gl_delete_textures) gl_delete_textures(1, &g_text_texture);
     if (g_solid_program && gl_delete_program) gl_delete_program(g_solid_program);
     if (g_text_program && gl_delete_program) gl_delete_program(g_text_program);
     g_solid_vbo = 0;
     g_text_vbo = 0;
+    g_solid_vao = 0;
+    g_text_vao = 0;
     g_text_texture = 0;
     g_solid_program = 0;
     g_text_program = 0;
@@ -868,5 +971,7 @@ void ng_close(void) {
     g_vertex_capacity = 0;
     free(g_overlay);
     g_overlay = NULL;
+    g_external = 0;
+    g_gl_ready = 0;
     release_gl();
 }
