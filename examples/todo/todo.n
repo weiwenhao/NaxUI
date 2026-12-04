@@ -77,7 +77,7 @@ fn make_view(ref<state_t> state, ref<ui.signal_t<string>> draft):fn():ui.node_t 
             ui.heading('NaxUI · Todo'),
             ui.muted_text('列表状态放在普通 Nax struct 里，视图函数按当前状态重新生成节点树。'),
             ui.row().gap(10).align(ui.align_t.CENTER).with_children([
-                ui.input('要做什么？').on_input(fn(string value) {
+                ui.input_value('要做什么？', draft.get()).on_input(fn(string value) {
                     draft.set(value)
                 }),
                 ui.primary_button('添加').on_click(fn() {

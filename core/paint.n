@@ -123,3 +123,13 @@ pub fn paint_root(node_t n, box_t b, canvas_t c, int w, int h) {
     c.clear(w, h, paper())
     paint(n, b, c)
 }
+
+pub fn paint_focus(box_t b, canvas_t c, string path) {
+    match box_at_path(b, path) {
+        is box_t bb -> {
+            c.stroke(bb.x - 2, bb.y - 2, bb.w + 4, bb.h + 4, 9, 2, primary_color())
+        }
+        is null -> {
+        }
+    }
+}

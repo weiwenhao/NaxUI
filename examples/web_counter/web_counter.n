@@ -33,7 +33,7 @@ fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<string>> name):fn():ui
         ui.divider(),
         ui.card().with_children([
             ui.text('受控输入').bold(),
-            ui.input('你的名字').on_input(fn(string value) {
+            ui.input_value('你的名字', name.get()).on_input(fn(string value) {
                 name.set(value)
             }),
             ui.text(greeting(name)).fg(ui.muted()),

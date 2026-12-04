@@ -98,11 +98,18 @@ pub type style_t = struct {
     int gap
     int width
     int height
+    int grow
+    int shrink
+    int min_width
+    int min_height
+    int max_width
+    int max_height
     int font_size
     int radius
     int border_width
     bool bold
     bool fill_width
+    bool stretch
     align_t align
     color_t bg
     color_t fg
@@ -115,11 +122,18 @@ fn base_style():style_t {
         gap: 0,
         width: -1,
         height: -1,
+        grow: 0,
+        shrink: 0,
+        min_width: 0,
+        min_height: 0,
+        max_width: -1,
+        max_height: -1,
         font_size: 16,
         radius: 0,
         border_width: 0,
         bold: false,
         fill_width: false,
+        stretch: false,
         align: align_t.START,
         bg: rgba(0, 0, 0, 0),
         fg: ink(),
@@ -250,6 +264,12 @@ pub fn input(string placeholder):node_t {
     return n
 }
 
+pub fn input_value(string placeholder, string value):node_t {
+    var n = input(placeholder)
+    n.text = value
+    return n
+}
+
 pub fn checkbox(string label, bool checked):node_t {
     var n = new_node(kind_t.CHECKBOX)
     n.text = label
@@ -318,8 +338,48 @@ pub fn node_t.size(self, int w, int h):node_t {
     return self
 }
 
+pub fn node_t.grow(self, int n):node_t {
+    self.style.grow = n
+    return self
+}
+
+pub fn node_t.shrink(self, int n):node_t {
+    self.style.shrink = n
+    return self
+}
+
+pub fn node_t.min_w(self, int v):node_t {
+    self.style.min_width = v
+    return self
+}
+
+pub fn node_t.min_h(self, int v):node_t {
+    self.style.min_height = v
+    return self
+}
+
+pub fn node_t.max_w(self, int v):node_t {
+    self.style.max_width = v
+    return self
+}
+
+pub fn node_t.max_h(self, int v):node_t {
+    self.style.max_height = v
+    return self
+}
+
+pub fn node_t.stretch(self):node_t {
+    self.style.stretch = true
+    return self
+}
+
 pub fn node_t.fill(self):node_t {
     self.style.fill_width = true
+    return self
+}
+
+pub fn node_t.set_text(self, string v):node_t {
+    self.text = v
     return self
 }
 
@@ -513,6 +573,25 @@ fn parse_int(string s):int {
     return v
 }
 
+fn node_t.text_at(self, [int] path, int depth):string {
+    if depth >= path.len() {
+        return self.text
+    }
+    var idx = path[depth]
+    if idx >= 0 && idx < self.children.len() {
+        return self.children[idx].text_at(path, depth + 1)
+    }
+    return ''
+}
+
+pub fn node_text_at(node_t root, string path):string {
+    var parts = parse_path(path)
+    if parts.len() > 0 && parts[0] == 0 {
+        return root.text_at(parts, 1)
+    }
+    return ''
+}
+
 fn node_t.fire(self, event_t ev) {
     match ev {
         is event_t.click c -> {
@@ -677,6 +756,20 @@ pub fn wrap_text(string s, int font_size, int avail):[string] {
         out.push(line)
     }
     return out
+}
+
+// Remove the last UTF-8 character without splitting a multi-byte sequence.
+pub fn drop_last_char(string s):string {
+    if s.len() == 0 {
+        return ''
+    }
+    var last_start = 0
+    var i = 0
+    for i < s.len() {
+        last_start = i
+        i += char_bytes(s[i] as int)
+    }
+    return s.slice(0, last_start)
 }
 
 // ---------------------------------------------------------------------------

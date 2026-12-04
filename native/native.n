@@ -75,11 +75,14 @@ fn surface_t.text(&self, int x, int y, string s, int size, bool bold, ui.color_t
     nu_text(x, y, s.to_cstr(), size, weight, c.pack(), c.a as int)
 }
 
-fn draw(ui.node_t node, int w, int h) {
+fn draw(ui.node_t node, int w, int h, string focus) {
     var box = ui.layout(node, 24, 24, w - 48)
     var surface = new surface_t()
     ui.canvas_t canvas = surface
     ui.paint_root(node, box, canvas, w, h)
+    if focus.len() > 0 {
+        ui.paint_focus(box, canvas, focus)
+    }
 }
 
 // Render any tree to a PNG without opening a window. Works over SSH/CI.
@@ -87,13 +90,36 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
     if nu_snapshot_begin(w, h) == 0 {
         return false
     }
-    draw(node, w, h)
+    draw(node, w, h, '')
     var status = nu_snapshot_end(path.to_cstr())
     return status == 0
 }
 
 pub fn snapshot_view(fn():ui.node_t view, int w, int h, string path):bool {
     return snapshot(view(), w, h, path)
+}
+
+fn next_focus([ui.hit_t] hits, string current):string {
+    var editable = vec<ui.hit_t>.cap_of(8)
+    for h in hits {
+        if h.editable {
+            editable.push(h)
+        }
+    }
+    if editable.len() == 0 {
+        return ''
+    }
+    var at = -1
+    for int i = 0; i < editable.len(); i += 1 {
+        if editable[i].path == current {
+            at = i
+        }
+    }
+    var next = at + 1
+    if next >= editable.len() {
+        next = 0
+    }
+    return editable[next].path
 }
 
 // Open an X11 window. Returns false when no display is available (CI).
@@ -104,13 +130,14 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
     }
     var running = true
     var dirty = true
+    var focus = ''
     var root = view()
-    var box = ui.layout(root, 0, 0, w)
+    var box = ui.layout(root, 24, 24, w - 48)
     var hits = ui.hit_test(root, box)
 
     for running {
         if dirty {
-            draw(root, w, h)
+            draw(root, w, h, focus)
             nu_present()
             dirty = false
         }
@@ -126,19 +153,52 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
         if ev == 1 {
             var px = nu_event_x()
             var py = nu_event_y()
-            var path = ui.hit_at(hits, px, py)
-            if path.len() > 0 {
-                ui.tap(root, path)
-                root = view()
-                box = ui.layout(root, 0, 0, w)
-                hits = ui.hit_test(root, box)
-                dirty = true
+            match ui.hit_node_at(hits, px, py) {
+                is ui.hit_t h -> {
+                    if h.editable {
+                        focus = h.path
+                    } else {
+                        focus = ''
+                        ui.tap(root, h.path)
+                    }
+                    root = view()
+                    box = ui.layout(root, 24, 24, w - 48)
+                    hits = ui.hit_test(root, box)
+                    dirty = true
+                }
+                is null -> {
+                    focus = ''
+                    dirty = true
+                }
             }
         }
         if ev == 3 {
             var key = nu_event_key()
             if key == 27 {
                 running = false
+            }
+            if key == 9 {
+                focus = next_focus(hits, focus)
+                dirty = true
+            }
+            if key != 27 && key != 9 && focus.len() > 0 {
+                var current = ui.node_text_at(root, focus)
+                var next = current
+                var edited = false
+                if key == 8 || key == 127 {
+                    next = ui.drop_last_char(current)
+                    edited = true
+                } else if key >= 32 && key <= 126 {
+                    next = current + fmt.sprintf('%c', key as u8)
+                    edited = true
+                }
+                if edited {
+                    ui.dispatch(root, ui.input_event(focus, next))
+                    root = view()
+                    box = ui.layout(root, 24, 24, w - 48)
+                    hits = ui.hit_test(root, box)
+                    dirty = true
+                }
             }
         }
     }

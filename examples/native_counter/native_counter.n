@@ -4,7 +4,14 @@ import fmt
 import naxui.core as ui
 import naxui.native as native
 
-fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done):fn():ui.node_t {
+fn greeting(string name):string {
+    if name.len() == 0 {
+        return '点击输入框，输入 ASCII 字符试试。'
+    }
+    return fmt.sprintf('你好，%s！', name)
+}
+
+fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done, ref<ui.signal_t<string>> name):fn():ui.node_t {
     return fn():ui.node_t {
         return ui.column().pad(28).gap(16).fill().with_children([
             ui.heading('NaxUI · Native'),
@@ -26,6 +33,10 @@ fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done):fn():ui.n
                     done.set(value)
                 }),
             ]),
+            ui.input_value('你的名字', name.get()).on_input(fn(string value) {
+                name.set(value)
+            }),
+            ui.text(greeting(name.get())).font(14).fg(ui.muted()),
             ui.text('进度').font(13).fg(ui.muted()),
             ui.progress(count.get() % 100),
         ])
@@ -35,7 +46,8 @@ fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done):fn():ui.n
 fn main() {
     var count = ui.signal<int>(12)
     var done = ui.signal<bool>(false)
-    var view = make_view(count, done)
+    var name = ui.signal<string>('')
+    var view = make_view(count, done, name)
     var ok = native.snapshot(view(), 480, 560, './naxui-native.png')
     if ok {
         println('[NaxUI] wrote ./naxui-native.png')

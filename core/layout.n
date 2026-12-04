@@ -25,6 +25,97 @@ fn max_int(int a, int b):int {
     return b
 }
 
+fn min_int(int a, int b):int {
+    if a < b { return a }
+    return b
+}
+
+fn clamp_dim(int v, int lo, int hi):int {
+    if v < lo { v = lo }
+    if hi >= 0 && v > hi { v = hi }
+    return v
+}
+
+fn distribute_grow([int] sizes, [int] grows, [int] maxs, int free):[int] {
+    var out = sizes
+    if free <= 0 { return out }
+    var remaining = free
+    for int pass = 0; pass < 6; pass += 1 {
+        var weight = 0
+        for int i = 0; i < out.len(); i += 1 {
+            if grows[i] > 0 && (maxs[i] < 0 || out[i] < maxs[i]) {
+                weight += grows[i]
+            }
+        }
+        if weight <= 0 || remaining <= 0 { break }
+        var base = remaining
+        for int i = 0; i < out.len(); i += 1 {
+            if grows[i] > 0 {
+                var add = base * grows[i] / weight
+                var cap = add
+                if maxs[i] >= 0 {
+                    cap = maxs[i] - out[i]
+                    if cap < 0 { cap = 0 }
+                }
+                if add > cap { add = cap }
+                if add > 0 {
+                    out[i] = out[i] + add
+                    remaining -= add
+                }
+            }
+        }
+    }
+    for int pass = 0; pass < 4; pass += 1 {
+        if remaining <= 0 { break }
+        for int i = 0; i < out.len(); i += 1 {
+            if remaining <= 0 { break }
+            if grows[i] > 0 && (maxs[i] < 0 || out[i] < maxs[i]) {
+                out[i] = out[i] + 1
+                remaining -= 1
+            }
+        }
+    }
+    return out
+}
+
+fn distribute_shrink([int] sizes, [int] shrinks, [int] mins, int overflow):[int] {
+    var out = sizes
+    if overflow >= 0 { return out }
+    var deficit = 0 - overflow
+    for int pass = 0; pass < 6; pass += 1 {
+        var weight = 0
+        for int i = 0; i < out.len(); i += 1 {
+            if shrinks[i] > 0 && out[i] > mins[i] {
+                weight += shrinks[i]
+            }
+        }
+        if weight <= 0 || deficit <= 0 { break }
+        var base = deficit
+        for int i = 0; i < out.len(); i += 1 {
+            if shrinks[i] > 0 && out[i] > mins[i] {
+                var cut = base * shrinks[i] / weight
+                var cap = out[i] - mins[i]
+                if cut > cap { cut = cap }
+                if cut > 0 {
+                    out[i] = out[i] - cut
+                    deficit -= cut
+                }
+            }
+        }
+    }
+    for int pass = 0; pass < 8; pass += 1 {
+        if deficit <= 0 { break }
+        for int i = 0; i < out.len(); i += 1 {
+            if deficit <= 0 { break }
+            if shrinks[i] > 0 && out[i] > mins[i] {
+                out[i] = out[i] - 1
+                deficit -= 1
+            }
+        }
+    }
+    return out
+}
+
 fn node_t.measure(self, int avail):size_t {
     var pad = self.style.padding
     var inner_avail = avail - pad * 2
@@ -140,6 +231,8 @@ fn node_t.measure(self, int avail):size_t {
     if self.style.height >= 0 {
         outer_h = self.style.height
     }
+    outer_w = clamp_dim(outer_w, self.style.min_width, self.style.max_width)
+    outer_h = clamp_dim(outer_h, self.style.min_height, self.style.max_height)
     return size(outer_w, outer_h)
 }
 
@@ -175,30 +268,91 @@ fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
     if ch < 0 { ch = 0 }
 
     if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD {
+        var widths = vec<int>.cap_of(self.children.len())
+        var heights = vec<int>.cap_of(self.children.len())
+        var grows = vec<int>.cap_of(self.children.len())
+        var shrinks = vec<int>.cap_of(self.children.len())
+        var mins = vec<int>.cap_of(self.children.len())
+        var maxs = vec<int>.cap_of(self.children.len())
+        var total = 0
+        var count = 0
+        for c in self.children {
+            var ms = c.measure(cw)
+            var base_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
+            var base_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
+            widths.push(base_w)
+            heights.push(base_h)
+            grows.push(c.style.grow)
+            shrinks.push(c.style.shrink)
+            mins.push(c.style.min_height)
+            maxs.push(c.style.max_height)
+            if count > 0 { total += self.style.gap }
+            total += base_h
+            count += 1
+        }
+        var free = ch - total
+        if free > 0 {
+            heights = distribute_grow(heights, grows, maxs, free)
+        } else if free < 0 {
+            heights = distribute_shrink(heights, shrinks, mins, free)
+        }
         var offset = 0
         var idx = 0
         for c in self.children {
-            var ms = c.measure(cw)
-            var child_w = ms.w
-            if c.style.fill_width {
-                child_w = cw
-            }
+            var child_w = widths[idx]
             var child_x = align_x(c.style.align, cx, cw, child_w)
+            if c.style.fill_width || c.style.stretch {
+                child_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
+                child_x = align_x(c.style.align, cx, cw, child_w)
+                if c.style.stretch { child_x = cx }
+            }
             var child_path = path + '.' + fmt.sprintf('%d', idx)
-            kids.push(c.arrange(child_path, child_x, cy + offset, child_w, ms.h))
-            offset += ms.h + self.style.gap
+            kids.push(c.arrange(child_path, child_x, cy + offset, child_w, heights[idx]))
+            offset += heights[idx] + self.style.gap
             idx += 1
         }
     } else if self.kind == kind_t.ROW {
+        var widths = vec<int>.cap_of(self.children.len())
+        var heights = vec<int>.cap_of(self.children.len())
+        var grows = vec<int>.cap_of(self.children.len())
+        var shrinks = vec<int>.cap_of(self.children.len())
+        var mins = vec<int>.cap_of(self.children.len())
+        var maxs = vec<int>.cap_of(self.children.len())
+        var total = 0
+        var count = 0
+        for c in self.children {
+            var ms = c.measure(ch)
+            var base_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
+            var base_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
+            widths.push(base_w)
+            heights.push(base_h)
+            grows.push(c.style.grow)
+            shrinks.push(c.style.shrink)
+            mins.push(c.style.min_width)
+            maxs.push(c.style.max_width)
+            if count > 0 { total += self.style.gap }
+            total += base_w
+            count += 1
+        }
+        var free = cw - total
+        if free > 0 {
+            widths = distribute_grow(widths, grows, maxs, free)
+        } else if free < 0 {
+            widths = distribute_shrink(widths, shrinks, mins, free)
+        }
         var offset = 0
         var idx = 0
         for c in self.children {
-            var ms = c.measure(ch)
-            var child_h = ms.h
+            var child_h = heights[idx]
             var child_y = align_y(c.style.align, cy, ch, child_h)
+            if c.style.stretch {
+                child_h = clamp_dim(ch, c.style.min_height, c.style.max_height)
+                child_y = align_y(c.style.align, cy, ch, child_h)
+                if child_h == ch { child_y = cy }
+            }
             var child_path = path + '.' + fmt.sprintf('%d', idx)
-            kids.push(c.arrange(child_path, cx + offset, child_y, ms.w, child_h))
-            offset += ms.w + self.style.gap
+            kids.push(c.arrange(child_path, cx + offset, child_y, widths[idx], child_h))
+            offset += widths[idx] + self.style.gap
             idx += 1
         }
     }
@@ -278,6 +432,25 @@ pub fn hit_node_at([hit_t] hits, int px, int py):hit_t? {
         }
     }
     return found
+}
+
+fn box_t.find_box(self, [int] path, int depth):box_t? {
+    if depth >= path.len() {
+        return self
+    }
+    var idx = path[depth]
+    if idx >= 0 && idx < self.children.len() {
+        return self.children[idx].find_box(path, depth + 1)
+    }
+    return null
+}
+
+pub fn box_at_path(box_t root, string path):box_t? {
+    var parts = parse_path(path)
+    if parts.len() > 0 && parts[0] == 0 {
+        return root.find_box(parts, 1)
+    }
+    return null
 }
 
 // ---------------------------------------------------------------------------

@@ -68,6 +68,36 @@ fn box_css(ui.node_t n):string {
     if s.border_width > 0 {
         out += fmt.sprintf('border:%dpx solid %s;', s.border_width, color_css(s.border_color))
     }
+    out += flex_css(n)
+    return out
+}
+
+fn flex_css(ui.node_t n):string {
+    var s = n.style
+    var out = ''
+    if s.grow > 0 {
+        out += fmt.sprintf('flex-grow:%d;', s.grow)
+    }
+    if s.shrink > 0 {
+        out += fmt.sprintf('flex-shrink:%d;', s.shrink)
+    } else {
+        out += 'flex-shrink:0;'
+    }
+    if s.min_width > 0 {
+        out += 'min-width:' + px(s.min_width) + ';'
+    }
+    if s.max_width >= 0 {
+        out += 'max-width:' + px(s.max_width) + ';'
+    }
+    if s.min_height > 0 {
+        out += 'min-height:' + px(s.min_height) + ';'
+    }
+    if s.max_height >= 0 {
+        out += 'max-height:' + px(s.max_height) + ';'
+    }
+    if s.stretch {
+        out += 'align-self:stretch;'
+    }
     return out
 }
 
@@ -102,6 +132,7 @@ fn text_css(ui.node_t n):string {
     if s.width >= 0 {
         out += 'width:' + px(s.width) + ';'
     }
+    out += flex_css(n)
     return out
 }
 
@@ -134,6 +165,7 @@ fn button_css(ui.node_t n):string {
     } else {
         out += 'border:0;'
     }
+    out += flex_css(n)
     return out
 }
 
@@ -146,10 +178,16 @@ fn render(ui.node_t n, string path):string {
         if n.disabled {
             attrs += ' disabled'
         }
+        if n.text.len() == 0 {
+            attrs += ' aria-label="button"'
+        }
         return '<button type="button" class="nax-button"' + attrs + ' style="' + button_css(n) + '">' + escape(n.text) + '</button>'
     }
     if n.kind == ui.kind_t.INPUT {
         var attrs = data_attrs(n, path)
+        var label = n.placeholder
+        if label.len() == 0 { label = 'text input' }
+        attrs += ' aria-label="' + escape(label) + '" autocomplete="off"'
         var s = n.style
         var style = 'box-sizing:border-box;font-family:inherit;font-size:' + px(s.font_size)
         style += ';padding:' + px(s.padding) + ';border-radius:' + px(s.radius) + ';'
@@ -159,6 +197,7 @@ fn render(ui.node_t n, string path):string {
         if s.width >= 0 {
             style += 'width:' + px(s.width) + ';'
         }
+        style += flex_css(n)
         return '<input class="nax-input" type="text"' + attrs + ' value="' + escape(n.text) + '" placeholder="' + escape(n.placeholder) + '" style="' + style + '">'
     }
     if n.kind == ui.kind_t.CHECKBOX {
@@ -170,10 +209,12 @@ fn render(ui.node_t n, string path):string {
         var style = 'display:flex;align-items:center;gap:8px;box-sizing:border-box;'
         style += 'font-size:' + px(n.style.font_size) + ';color:' + color_css(n.style.fg) + ';'
         style += 'padding:' + px(n.style.padding) + ';cursor:pointer;'
-        return '<label class="nax-checkbox"' + attrs + ' style="' + style + '"><input type="checkbox"' + checked + ' style="accent-color:' + color_css(ui.primary_color()) + ';"><span>' + escape(n.text) + '</span></label>'
+        style += flex_css(n)
+        var input_style = 'accent-color:' + color_css(ui.primary_color()) + ';'
+        return '<label class="nax-checkbox" style="' + style + '"><input type="checkbox"' + attrs + checked + ' aria-label="' + escape(n.text) + '" style="' + input_style + '"><span>' + escape(n.text) + '</span></label>'
     }
     if n.kind == ui.kind_t.DIVIDER {
-        return '<div class="nax-divider" style="height:1px;width:100%;background:' + color_css(ui.line_color()) + ';"></div>'
+        return '<div class="nax-divider" role="separator" style="height:1px;width:100%;background:' + color_css(ui.line_color()) + ';"></div>'
     }
     if n.kind == ui.kind_t.SPACER {
         return '<div class="nax-spacer" style="height:' + px(n.style.height) + ';"></div>'
@@ -185,14 +226,18 @@ fn render(ui.node_t n, string path):string {
         var track = 'height:' + px(n.style.height) + ';width:100%;background:' + color_css(n.style.bg) + ';'
         track += 'border-radius:' + px(n.style.radius) + ';overflow:hidden;'
         var fill = 'height:100%;width:' + fmt.sprintf('%d%%', pct) + ';background:' + color_css(n.style.fg) + ';'
-        return '<div class="nax-progress" style="' + track + '"><div class="nax-progress-fill" style="' + fill + '"></div></div>'
+        return '<div class="nax-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + fmt.sprintf('%d', pct) + '" style="' + track + '"><div class="nax-progress-fill" style="' + fill + '"></div></div>'
     }
 
     var direction = 'column'
     if n.kind == ui.kind_t.ROW {
         direction = 'row'
     }
-    var out = '<div class="nax-' + direction + '" style="' + container_css(n, direction) + '">'
+    var extra = ''
+    if n.key.len() > 0 {
+        extra = ' data-key="' + escape(n.key) + '" aria-label="' + escape(n.key) + '"'
+    }
+    var out = '<div class="nax-' + direction + '"' + extra + ' style="' + container_css(n, direction) + '">'
     var idx = 0
     for child in n.children {
         out += render(child, path + '.' + fmt.sprintf('%d', idx))
@@ -215,28 +260,43 @@ body{min-height:100vh;padding:32px;}
 .nax-button:active{transform:translateY(1px);}
 .nax-button:disabled{opacity:.45;cursor:not-allowed;}
 .nax-input{outline:none;}
-.nax-input:focus{border-color:#3563e9;}
-.nax-text{min-width:0;}`
+.nax-input:focus,.nax-input:focus-visible{border-color:#3563e9;box-shadow:0 0 0 3px rgba(53,99,233,.18);}
+.nax-button:focus-visible,.nax-checkbox input:focus-visible{outline:2px solid #3563e9;outline-offset:2px;}
+.nax-text{min-width:0;}
+.nax-checkbox{user-select:none;}
+@media (prefers-reduced-motion:reduce){.nax-button{transition:none;}}`
 
 const BASE_JS = `(function(){
+let seq=0;
 async function send(path,kind,value){
+const active=document.activeElement;
+const focusPath=(active&&active.getAttribute)?active.getAttribute("data-path"):"";
+const caret=(active&&active.matches&&active.matches("[data-input]"))?active.selectionStart:null;
+const my=++seq;
 const body="path="+encodeURIComponent(path)+"&event="+kind+"&value="+encodeURIComponent(value||"");
 const res=await fetch("/event",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:body});
-if(!res.ok){return;}
+if(my!==seq||!res.ok){return;}
 const root=document.getElementById("naxui-root");
 if(root){root.outerHTML=await res.text();}
+if(focusPath){
+const el=document.querySelector('[data-path="'+focusPath+'"]');
+if(el){
+el.focus();
+if(caret!==null&&el.setSelectionRange){const pos=Math.min(caret,el.value.length);el.setSelectionRange(pos,pos);}
+}
+}
 }
 document.addEventListener("click",function(e){
 const el=e.target.closest("[data-click]");
 if(el){e.preventDefault();send(el.getAttribute("data-path"),"click","");}
 });
+document.addEventListener("input",function(e){
+const el=e.target;
+if(el.matches("[data-input]")){send(el.getAttribute("data-path"),"input",el.value);}
+});
 document.addEventListener("change",function(e){
 const el=e.target;
 if(el.matches("[data-change]")){send(el.getAttribute("data-path"),"change",el.checked?"1":"0");}
-else if(el.matches("[data-input]")){send(el.getAttribute("data-path"),"input",el.value);}
-});
-document.addEventListener("keydown",function(e){
-if(e.key==="Enter"&&e.target.matches("[data-input]")){send(e.target.getAttribute("data-path"),"input",e.target.value);}
 });
 })();`
 

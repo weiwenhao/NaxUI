@@ -185,5 +185,106 @@ test 'text wrapping' {
     testing.assert(b.w <= 240)
 }
 
+test 'flex grow shares free height' {
+    var root = ui.column().pad(10).gap(10).h(300).with_children([
+        ui.text('header'),
+        ui.text('body').grow(1),
+        ui.text('footer').grow(2),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[1].h > b.children[0].h)
+    testing.assert(b.children[2].h > b.children[1].h)
+    testing.assert(b.children[0].h + b.children[1].h + b.children[2].h + 20 == 280)
+}
+
+test 'flex shrink respects min width' {
+    var root = ui.row().pad(10).w(200).with_children([
+        ui.button('A').w(150),
+        ui.button('B').w(150).shrink(1).min_w(20),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[0].w == 150)
+    testing.assert(b.children[1].w == 30)
+}
+
+test 'flex grow respects max width' {
+    var root = ui.row().pad(10).w(300).with_children([
+        ui.button('A').w(100).grow(1).max_w(120),
+        ui.button('B').w(100).grow(1),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[0].w == 120)
+    testing.assert(b.children[1].w == 160)
+}
+
+test 'stretch fills the cross axis' {
+    var root = ui.column().pad(10).w(300).with_children([
+        ui.text('x').stretch(),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[0].w == 280)
+}
+
+test 'controlled input and text helpers' {
+    var name = ui.signal<string>('Nax')
+    var root = ui.column().with_children([
+        ui.input_value('name', name.get()).on_input(fn(string value) {
+            name.set(value)
+        }),
+        ui.text(name.get()),
+    ])
+    testing.assert(ui.node_text_at(root, '0.0') == 'Nax')
+    ui.dispatch(root, ui.input_event('0.0', ui.node_text_at(root, '0.0') + 'UI'))
+    testing.assert(name.get() == 'NaxUI')
+    testing.assert(ui.drop_last_char('abc') == 'ab')
+    testing.assert(ui.drop_last_char('你好') == '你')
+}
+
+test 'html checkbox change is on the input' {
+    var root = ui.column().with_children([
+        ui.checkbox('done', true).on_change(fn(bool value) {}),
+        ui.progress(42),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('<input type="checkbox" data-path="0.0" data-change="1" checked'))
+    testing.assert(out.contains('role="progressbar"'))
+    testing.assert(out.contains('aria-valuenow="42"'))
+}
+
+test 'html live input restores focus' {
+    var root = ui.column().with_children([
+        ui.input('name').on_input(fn(string value) {}),
+    ])
+    var full = html.page('Form', root)
+    testing.assert(full.contains('addEventListener("input"'))
+    testing.assert(full.contains('selectionStart'))
+    testing.assert(full.contains('focusPath'))
+}
+
+test 'box lookup for focus' {
+    var root = ui.column().pad(20).with_children([
+        ui.input('name'),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    match ui.box_at_path(b, '0.0') {
+        is ui.box_t bb -> {
+            testing.assert(bb.w == 260)
+        }
+        is null -> {
+            testing.assert(false)
+        }
+    }
+}
+
+test 'html emits flex constraints' {
+    var root = ui.row().w(300).with_children([
+        ui.button('A').grow(1).min_w(80).stretch(),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('flex-grow:1'))
+    testing.assert(out.contains('min-width:80px'))
+    testing.assert(out.contains('align-self:stretch'))
+}
+
 fn main() {
 }
