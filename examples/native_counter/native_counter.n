@@ -11,7 +11,7 @@ fn greeting(string name):string {
     return fmt.sprintf('你好，%s！', name)
 }
 
-fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done, ref<ui.signal_t<string>> name):fn():ui.node_t {
+fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done, ref<ui.signal_t<string>> name, ref<ui.signal_t<string>> notes):fn():ui.node_t {
     return fn():ui.node_t {
         return ui.column().pad(28).gap(16).fill().with_children([
             ui.heading('NaxUI · Native'),
@@ -36,6 +36,9 @@ fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done, ref<ui.si
             ui.input_value('你的名字', name.get()).on_input(fn(string value) {
                 name.set(value)
             }),
+            ui.input_multiline('备注（支持多行、Ctrl+C/X/V）', notes.get(), 2).on_input(fn(string value) {
+                notes.set(value)
+            }),
             ui.text(greeting(name.get())).font(14).fg(ui.muted()),
             ui.text('进度').font(13).fg(ui.muted()),
             ui.progress(count.get() % 100),
@@ -47,10 +50,11 @@ fn main() {
     var count = ui.signal<int>(12)
     var done = ui.signal<bool>(false)
     var name = ui.signal<string>('')
-    var view = make_view(count, done, name)
-    var ok = native.snapshot(view(), 480, 560, './naxui-native.png')
+    var notes = ui.signal<string>('')
+    var view = make_view(count, done, name, notes)
+    var ok = native.snapshot(view(), 480, 620, './naxui-native.png')
     if ok {
         println('[NaxUI] wrote ./naxui-native.png')
     }
-    native.run('NaxUI Native Counter', 480, 560, view)
+    native.run('NaxUI Native Counter', 480, 620, view)
 }

@@ -1,0 +1,65 @@
+mod webview_bridge
+
+import fmt
+import co
+import naxui.webview as webview
+
+fn main() {
+    if !webview.available() {
+        println('[bridge] WebKitGTK 4.1 runtime unavailable')
+        return
+    }
+    var view = webview.create('NaxUI · WebView Bridge', 420, 320)
+    if view == null {
+        println('[bridge] no display')
+        return
+    }
+    var page = '<!doctype html><html><body><h1>WebView bridge</h1><p>JS → native → JS</p><script>window.addEventListener("load",function(){window.naxui.receive=function(s){window.naxui.post("ack:"+s);};window.naxui.post("hello from page");});</script></body></html>'
+    webview.set_html(view, page)
+    var waiting = true
+    var attempts = 0
+    var got = ''
+    for waiting {
+        webview.pump(view)
+        var next = webview.poll(view)
+        if next.len() > 0 {
+            got = next
+        }
+        attempts += 1
+        if got.len() > 0 || attempts >= 300 {
+            waiting = false
+        }
+        if waiting {
+            co.sleep(10)
+        }
+    }
+    if got.len() > 0 {
+        println(fmt.sprintf('[bridge] page -> native: %s', got))
+    } else {
+        println('[bridge] no message from page')
+    }
+    webview.post(view, 'native -> page')
+    var waiting_ack = true
+    var ack_attempts = 0
+    var ack = ''
+    for waiting_ack {
+        webview.pump(view)
+        var next_ack = webview.poll(view)
+        if next_ack.len() > 0 {
+            ack = next_ack
+        }
+        ack_attempts += 1
+        if ack.len() > 0 || ack_attempts >= 200 {
+            waiting_ack = false
+        }
+        if waiting_ack {
+            co.sleep(10)
+        }
+    }
+    if ack.len() > 0 {
+        println(fmt.sprintf('[bridge] page ack: %s', ack))
+    } else {
+        println('[bridge] no ack from page')
+    }
+    webview.destroy(view)
+}

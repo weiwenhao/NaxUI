@@ -37,6 +37,15 @@ fn webview_navigate(handle_t w, libc.cstr url)
 #linkid webview_eval
 fn webview_eval(handle_t w, libc.cstr js)
 
+#linkid webview_pump
+fn webview_pump(handle_t w)
+
+#linkid webview_poll_message
+fn webview_poll_message(handle_t w):libc.cstr
+
+#linkid webview_post
+fn webview_post(handle_t w, libc.cstr text)
+
 // True when GTK3 and WebKitGTK 4.1 runtime libraries are present.
 pub fn available():bool {
     return webview_available() == 1
@@ -67,6 +76,27 @@ pub fn navigate(handle_t w, string url) {
 pub fn eval(handle_t w, string js) {
     if w == null { return }
     webview_eval(w, js.to_cstr())
+}
+
+// Pump GTK/WebKit events once without blocking the whole thread.
+pub fn pump(handle_t w) {
+    if w == null { return }
+    webview_pump(w)
+}
+
+// Send a native message into the page; it arrives as a 'naxui-message'
+// CustomEvent with `event.detail` on window.
+pub fn post(handle_t w, string text) {
+    if w == null { return }
+    webview_post(w, text.to_cstr())
+}
+
+// Oldest message posted by the page through window.naxui.post(), or ''.
+pub fn poll(handle_t w):string {
+    if w == null { return '' }
+    var msg = webview_poll_message(w)
+    if msg == null { return '' }
+    return msg.to_string()
 }
 
 pub fn set_title(handle_t w, string title) {

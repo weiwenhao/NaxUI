@@ -68,6 +68,27 @@ fn nu_event_alt():int
 #linkid nu_set_a11y_json
 fn nu_set_a11y_json(libc.cstr json)
 
+#linkid nu_set_clipboard
+fn nu_set_clipboard(libc.cstr text)
+
+#linkid nu_request_paste
+fn nu_request_paste()
+
+#linkid nu_preedit_active
+fn nu_preedit_active():int
+
+#linkid nu_preedit_text
+fn nu_preedit_text():libc.cstr
+
+#linkid nu_preedit_caret
+fn nu_preedit_caret():int
+
+#linkid nu_set_spot
+fn nu_set_spot(int x, int y)
+
+#linkid nu_preedit_draw
+fn nu_preedit_draw(int x, int y, int size, int caret_x, int text_w)
+
 #linkid nu_close
 fn nu_close()
 
@@ -121,7 +142,42 @@ fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret)
         if caret >= 0 {
             var style = ui.style_at(node, focus)
             var value = ui.node_text_at(node, focus)
-            ui.paint_editing(box, canvas, focus, value, style.font_size, style.padding, anchor, caret)
+            ui.paint_editing_rows(box, canvas, focus, value, style.font_size, style.padding, anchor, caret, style.rows)
+        }
+    }
+    if focus.len() > 0 && caret >= 0 && nu_preedit_active() == 1 {
+        var style = ui.style_at(node, focus)
+        var value = ui.node_text_at(node, focus)
+        match ui.box_at_path(box, focus) {
+            is ui.box_t bb -> {
+                var line_h = ui.line_height(style.font_size)
+                var row = 0
+                var line_text = value
+                var line_start = 0
+                if style.rows > 1 {
+                    row = ui.line_index_at(value, caret)
+                    var lines = ui.split_lines(value)
+                    line_text = lines[row]
+                    for int i = 0; i < row; i += 1 {
+                        line_start += lines[i].len() + 1
+                    }
+                }
+                var px = bb.x + style.padding + ui.x_for_caret(line_text, caret - line_start, style.font_size)
+                var py = bb.y + style.padding + row * line_h
+                if style.rows <= 1 {
+                    py = bb.y + (bb.h - line_h) / 2
+                }
+                var preedit = nu_preedit_text().to_string()
+                if preedit.len() > 0 {
+                    var preedit_caret = nu_preedit_caret()
+                    var caret_x = ui.x_for_caret(preedit, preedit_caret, style.font_size)
+                    var text_w = ui.text_width(preedit, style.font_size)
+                    nu_preedit_draw(px, py, style.font_size, caret_x, text_w)
+                    nu_set_spot(px + caret_x, py + line_h)
+                }
+            }
+            is null -> {
+            }
         }
     }
 }
@@ -191,12 +247,31 @@ fn max_int(int a, int b):int {
     return b
 }
 
-fn caret_position(ui.node_t root, ui.box_t box, string path, int px):int {
+fn line_offset(string value, int line):int {
+    var lines = ui.split_lines(value)
+    var at = 0
+    var i = 0
+    for i < line && i < lines.len() {
+        at += lines[i].len() + 1
+        i += 1
+    }
+    return at
+}
+
+fn caret_position(ui.node_t root, ui.box_t box, string path, int px, int py):int {
     var style = ui.style_at(root, path)
     var value = ui.node_text_at(root, path)
     match ui.box_at_path(box, path) {
         is ui.box_t bb -> {
             var local = px - bb.x - style.padding
+            if style.rows > 1 {
+                var lines = ui.split_lines(value)
+                var row = (py - bb.y - style.padding) / ui.line_height(style.font_size)
+                if row < 0 { row = 0 }
+                if row >= lines.len() { row = lines.len() - 1 }
+                var start = line_offset(value, row)
+                return start + ui.caret_for_x(lines[row], local, style.font_size)
+            }
             return ui.caret_for_x(value, local, style.font_size)
         }
         is null -> {
@@ -262,7 +337,7 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
                             focus = hit.path
                             anchor = ui.node_text_at(root, focus).len()
                         }
-                        caret = caret_position(root, box, focus, px)
+                        caret = caret_position(root, box, focus, px, py)
                         if !shift_click || !same {
                             anchor = caret
                         }
@@ -311,6 +386,33 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
             dirty = true
             continue
         }
+        if ev == 6 {
+            if focus.len() == 0 {
+                continue
+            }
+            var pasted = nu_event_text().to_string()
+            if pasted.len() == 0 {
+                continue
+            }
+            var current = ui.node_text_at(root, focus)
+            caret = caret_clamp(current, caret)
+            anchor = caret_clamp(current, anchor)
+            var start = min_int(anchor, caret)
+            var end = max_int(anchor, caret)
+            var next = ui.remove_range(current, start, end)
+            next = ui.insert_at(next, start, pasted)
+            var next_caret = start + pasted.len()
+            ui.dispatch(root, ui.input_event(focus, next))
+            root = view()
+            box = layout_root(root, w, h)
+            hits = ui.hit_test(root, box)
+            publish_a11y(root)
+            var refreshed = ui.node_text_at(root, focus)
+            caret = caret_clamp(refreshed, next_caret)
+            anchor = caret
+            dirty = true
+            continue
+        }
         if ev == 3 {
             var key = nu_event_key()
             if key == 27 {
@@ -341,6 +443,31 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
                 dirty = true
                 continue
             }
+            if key == 1022 {
+                nu_request_paste()
+                continue
+            }
+            if key == 1020 || key == 1021 {
+                var start = min_int(anchor, caret)
+                var end = max_int(anchor, caret)
+                if start < end {
+                    var picked = ui.slice_range(current, start, end)
+                    nu_set_clipboard(picked.to_cstr())
+                    if key == 1021 {
+                        var next = ui.remove_range(current, start, end)
+                        ui.dispatch(root, ui.input_event(focus, next))
+                        root = view()
+                        box = layout_root(root, w, h)
+                        hits = ui.hit_test(root, box)
+                        publish_a11y(root)
+                        var refreshed = ui.node_text_at(root, focus)
+                        caret = caret_clamp(refreshed, start)
+                        anchor = caret
+                    }
+                    dirty = true
+                }
+                continue
+            }
             if key == 1001 {
                 caret = ui.prev_char(current, caret)
                 if !shift { anchor = caret }
@@ -366,6 +493,24 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
                 continue
             }
             if key == 1005 || key == 1006 {
+                var style = ui.style_at(root, focus)
+                if style.rows > 1 {
+                    var lines = ui.split_lines(current)
+                    var line = ui.line_index_at(current, caret)
+                    var start = line_offset(current, line)
+                    var column = ui.x_for_caret(lines[line], caret - start, style.font_size)
+                    var target = line
+                    if key == 1005 && line > 0 {
+                        target = line - 1
+                    }
+                    if key == 1006 && line + 1 < lines.len() {
+                        target = line + 1
+                    }
+                    var target_start = line_offset(current, target)
+                    caret = target_start + ui.caret_for_x(lines[target], column, style.font_size)
+                    if !shift { anchor = caret }
+                    dirty = true
+                }
                 continue
             }
             var next = current
@@ -398,7 +543,14 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
                     edited = true
                 }
             } else if key == 13 {
-                edited = false
+                if ui.style_at(root, focus).rows > 1 {
+                    var start = min_int(anchor, caret)
+                    var end = max_int(anchor, caret)
+                    next = ui.remove_range(current, start, end)
+                    next = ui.insert_at(next, start, "\n")
+                    next_caret = start + 1
+                    edited = true
+                }
             }
             if edited {
                 ui.dispatch(root, ui.input_event(focus, next))

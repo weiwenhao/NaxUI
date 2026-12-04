@@ -238,7 +238,9 @@ fn node_t.measure(self, int avail):size_t {
         kind_t.INPUT -> {
             cw = self.style.width
             if cw < 0 { cw = 220 }
-            ch = line_height(font) + 2
+            var rows = self.style.rows
+            if rows < 1 { rows = 1 }
+            ch = line_height(font) * rows + 2
         }
         kind_t.CHECKBOX -> {
             cw = 18 + 8 + text_width(self.text, font)

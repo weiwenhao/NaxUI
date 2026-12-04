@@ -10,6 +10,7 @@
 /showcase
 /gpu_snapshot
 /webview_demo
+/webview_bridge
 
 # Native shim build products
 /native/lib/

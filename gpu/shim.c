@@ -158,6 +158,7 @@ typedef struct {
     int is_line;
     int x, y, w, h;
     int x2, y2, width;
+    int radius;
     int rgb, alpha;
     int clip_x, clip_y, clip_w, clip_h;
 } shape_t;
@@ -235,7 +236,7 @@ static shape_t g_shapes[MAX_SHAPES];
 static text_cmd_t g_texts[MAX_TEXTS];
 static GLuint g_program = 0;
 static GLuint g_vbo = 0;
-static GLuint g_attrib = 0;
+static GLint g_attrib = 0;
 static float *g_vertices = NULL;
 static int g_vertex_count = 0;
 static EGLDisplay g_display = NULL;
@@ -425,7 +426,7 @@ static int init_program(void) {
     if (!ok) return 0;
     gl_use_program(g_program);
     g_attrib = gl_get_attrib_location(g_program, "a_pos");
-    GLuint color = gl_get_attrib_location(g_program, "a_col");
+    GLint color = gl_get_attrib_location(g_program, "a_col");
     if (g_attrib < 0 || color < 0) return 0;
     if (gl_gen_buffers) gl_gen_buffers(1, &g_vbo);
     if (!g_vbo) return 0;
@@ -557,8 +558,15 @@ void nu_gpu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius) {
     if (vis.w <= 0 || vis.h <= 0) return;
     shape_t *s = &g_shapes[g_shape_count++];
     s->is_line = 0;
-    s->x = vis.x; s->y = vis.y; s->w = vis.w; s->h = vis.h;
+    if (radius > 0) {
+        // Keep the original geometry so flush_shapes can build rounded corner
+        // fans; scissor clipping still trims the result.
+        s->x = x; s->y = y; s->w = w; s->h = h;
+    } else {
+        s->x = vis.x; s->y = vis.y; s->w = vis.w; s->h = vis.h;
+    }
     s->x2 = 0; s->y2 = 0; s->width = 0;
+    s->radius = radius > 0 ? radius : 0;
     s->rgb = rgb; s->alpha = alpha;
     s->clip_x = clip.x; s->clip_y = clip.y; s->clip_w = clip.w; s->clip_h = clip.h;
 }
@@ -595,11 +603,54 @@ void nu_gpu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, i
         cairo_stroke(g_cr);
         return;
     }
-    // First pass: four thin rects. Rounded corners stay square in the GL path.
-    nu_gpu_rect(x, y, w, width, rgb, alpha, radius);
-    nu_gpu_rect(x, y + h - width, w, width, rgb, alpha, radius);
-    nu_gpu_rect(x, y, width, h, rgb, alpha, radius);
-    nu_gpu_rect(x + w - width, y, width, h, rgb, alpha, radius);
+    double maxr = (w < h ? w : h) / 2.0;
+    double r = radius;
+    if (r > maxr) r = maxr;
+    int ir = (int) r;
+    if (ir <= 0) {
+        nu_gpu_rect(x, y, w, width, rgb, alpha, 0);
+        nu_gpu_rect(x, y + h - width, w, width, rgb, alpha, 0);
+        nu_gpu_rect(x, y, width, h, rgb, alpha, 0);
+        nu_gpu_rect(x + w - width, y, width, h, rgb, alpha, 0);
+        return;
+    }
+    // Straight edges exclude the corner boxes.
+    if (w - 2 * ir > 0) {
+        nu_gpu_rect(x + ir, y, w - 2 * ir, width, rgb, alpha, 0);
+        nu_gpu_rect(x + ir, y + h - width, w - 2 * ir, width, rgb, alpha, 0);
+    }
+    if (h - 2 * ir > 0) {
+        nu_gpu_rect(x, y + ir, width, h - 2 * ir, rgb, alpha, 0);
+        nu_gpu_rect(x + w - width, y + ir, width, h - 2 * ir, rgb, alpha, 0);
+    }
+    // Approximate each rounded corner with short line segments at the
+    // centreline radius, so strokes with radius>0 no longer get square corners.
+    double rc = r - width / 2.0;
+    if (rc < 0) rc = 0;
+    double off = width / 2.0;
+    double centers[4][2] = {
+        {x + off + rc, y + off + rc},
+        {x + w - off - rc, y + off + rc},
+        {x + w - off - rc, y + h - off - rc},
+        {x + off + rc, y + h - off - rc},
+    };
+    double starts[4] = {3.141592653589793, 4.71238898038469,
+                        0.0, 1.5707963267948966};
+    const int seg = 6;
+    for (int corner = 0; corner < 4; ++corner) {
+        double prev_x = 0, prev_y = 0;
+        for (int i = 0; i <= seg; ++i) {
+            double a = starts[corner] + (1.5707963267948966 * i) / seg;
+            double px = centers[corner][0] + cos(a) * rc;
+            double py = centers[corner][1] + sin(a) * rc;
+            if (i > 0) {
+                nu_gpu_line((int) prev_x, (int) prev_y, (int) px, (int) py,
+                            rgb, alpha, width);
+            }
+            prev_x = px;
+            prev_y = py;
+        }
+    }
 }
 
 void nu_gpu_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha) {
@@ -645,9 +696,55 @@ void nu_gpu_pop_clip(void) {
     if (g_clip_count > 0) g_clip_count -= 1;
 }
 
+// Fill a rounded rectangle as a triangle fan around its center. Straight
+// edges between corner arcs are implicit; scissor handles clipping.
+static void write_rounded_rect(float *v, int *at, shape_t *s) {
+    double x = s->x, y = s->y, w = s->w, h = s->h;
+    double r = s->radius;
+    double maxr = (w < h ? w : h) / 2.0;
+    if (r > maxr) r = maxr;
+    if (r <= 0.5) {
+        double x1 = x + w, y1 = y + h;
+        write_vertex(v, at, x, y, s->rgb, s->alpha);
+        write_vertex(v, at, x1, y, s->rgb, s->alpha);
+        write_vertex(v, at, x, y1, s->rgb, s->alpha);
+        write_vertex(v, at, x1, y, s->rgb, s->alpha);
+        write_vertex(v, at, x1, y1, s->rgb, s->alpha);
+        write_vertex(v, at, x, y1, s->rgb, s->alpha);
+        return;
+    }
+    const int seg = 6;
+    double cx = x + w / 2.0;
+    double cy = y + h / 2.0;
+    double centers[4][2] = {
+        {x + r, y + r},
+        {x + w - r, y + r},
+        {x + w - r, y + h - r},
+        {x + r, y + h - r},
+    };
+    double starts[4] = {3.141592653589793, 4.71238898038469,
+                        0.0, 1.5707963267948966};
+    double pts[4 * (seg + 1)][2];
+    int count = 0;
+    for (int corner = 0; corner < 4; ++corner) {
+        for (int i = 0; i <= seg; ++i) {
+            double a = starts[corner] + (1.5707963267948966 * i) / seg;
+            pts[count][0] = centers[corner][0] + cos(a) * r;
+            pts[count][1] = centers[corner][1] + sin(a) * r;
+            count += 1;
+        }
+    }
+    for (int i = 0; i < count; ++i) {
+        int j = (i + 1) % count;
+        write_vertex(v, at, cx, cy, s->rgb, s->alpha);
+        write_vertex(v, at, pts[i][0], pts[i][1], s->rgb, s->alpha);
+        write_vertex(v, at, pts[j][0], pts[j][1], s->rgb, s->alpha);
+    }
+}
+
 static void flush_shapes(void) {
     if (!g_gpu || g_shape_count == 0) return;
-    int max_verts = g_shape_count * 6;
+    int max_verts = g_shape_count * 120 + 6;
     if (g_vertex_count < max_verts) {
         free(g_vertices);
         g_vertices = (float *) malloc(sizeof(float) * 6 * max_verts);
@@ -679,20 +776,14 @@ static void flush_shapes(void) {
             write_vertex(g_vertices, &at, x4, y4, s->rgb, s->alpha);
             write_vertex(g_vertices, &at, x3, y3, s->rgb, s->alpha);
         } else {
-            double x0 = s->x, y0 = s->y;
-            double x1 = s->x + s->w, y1 = s->y + s->h;
-            write_vertex(g_vertices, &at, x0, y0, s->rgb, s->alpha);
-            write_vertex(g_vertices, &at, x1, y0, s->rgb, s->alpha);
-            write_vertex(g_vertices, &at, x0, y1, s->rgb, s->alpha);
-            write_vertex(g_vertices, &at, x1, y0, s->rgb, s->alpha);
-            write_vertex(g_vertices, &at, x1, y1, s->rgb, s->alpha);
-            write_vertex(g_vertices, &at, x0, y1, s->rgb, s->alpha);
+            write_rounded_rect(g_vertices, &at, s);
         }
         if (at == start) continue;
         gl_scissor(s->clip_x, g_height - (s->clip_y + s->clip_h), s->clip_w, s->clip_h);
-        gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) (6 * sizeof(float) * 6), g_vertices + start,
-                       GL_STATIC_DRAW);
-        gl_draw_arrays(GL_TRIANGLES, 0, 6);
+        int verts = at - start;
+        gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) (verts * (int) sizeof(float)),
+                       g_vertices + start, GL_STATIC_DRAW);
+        gl_draw_arrays(GL_TRIANGLES, 0, verts / 6);
     }
     if (gl_disable) gl_disable(GL_SCISSOR_TEST);
     gl_finish();

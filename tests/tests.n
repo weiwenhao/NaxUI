@@ -477,5 +477,41 @@ test 'style lookup and int parsing' {
     testing.assert(ui.default_role(root) == 'group')
 }
 
+test 'multiline input layout and line helpers' {
+    var root = ui.column().with_children([
+        ui.input_multiline('notes', 'a\nb', 3),
+    ])
+    var b = ui.layout(root, 0, 0, 360)
+    testing.assert(b.children[0].h == ui.line_height(16) * 3 + 2 + 20)
+    testing.assert(ui.split_lines('a\nb\n').len() == 3)
+    testing.assert(ui.line_index_at('a\nb\nc', 0) == 0)
+    testing.assert(ui.line_index_at('a\nb\nc', 3) == 1)
+    testing.assert(ui.line_start_at('a\nb\nc', 4) == 4)
+    testing.assert(ui.line_end_at('a\nb\nc', 3) == 3)
+}
+
+test 'multiline input renders textarea in html' {
+    var root = ui.column().with_children([
+        ui.input_multiline('notes', 'line 1\nline 2', 4).on_input(fn(string v) {}),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('<textarea'))
+    testing.assert(out.contains('rows="4"'))
+    testing.assert(out.contains('data-input="1"'))
+    testing.assert(out.contains('line 1\nline 2'))
+}
+
+test 'paint multiline editing through canvas' {
+    var root = ui.column().with_children([
+        ui.input_multiline('notes', 'ab\ncd', 3),
+    ])
+    var b = ui.layout(root, 0, 0, 320)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_editing_rows(b, canvas, '0.0', 'ab\ncd', 16, 10, 1, 4, 3)
+    testing.assert(fake.rects >= 1)
+    testing.assert(fake.lines == 1)
+}
+
 fn main() {
 }

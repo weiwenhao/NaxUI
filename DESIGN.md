@@ -1,6 +1,6 @@
 # NaxUI 设计札记
 
-这份文档记录 0.2 / 0.2.1 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
+这份文档记录 0.2 / 0.2.1 / 0.2.2 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
 
 ## 1. 先让节点树成为 Nax 的值
 
@@ -66,11 +66,11 @@ type canvas_t = interface {
 }
 ```
 
-七个原语足够画出 0.2.1 的所有组件，`push_clip`/`pop_clip` 让滚动视口裁剪不泄漏到后端实现里。`native.surface_t`、`gpu.surface_t` 把它们转发给各自的 C shim，测试里的 `fake_canvas_t` 只计数。未来加 SVG/终端后端，不需要改 `core.paint`。
+七个原语足够画出 0.2.2 的所有组件，`push_clip`/`pop_clip` 让滚动视口裁剪不泄漏到后端实现里。`native.surface_t`、`gpu.surface_t` 把它们转发给各自的 C shim，测试里的 `fake_canvas_t` 只计数。未来加 SVG/终端后端，不需要改 `core.paint`。
 
 ## 5. 布局为什么先实现 flex 子集
 
-0.1 的 column/row 只解决“能验证”的场景：卡片、按钮行、表单、列表。0.2 参考 MyGo 的布局能力，补上了最常用的 flex 子集：主轴 `grow`/`shrink`/`basis`、尺寸 `min_*`/`max_*`、交叉轴 `fill`/`stretch`；0.2.1 再补 row wrap、grid 和滚动容器。
+0.1 的 column/row 只解决“能验证”的场景：卡片、按钮行、表单、列表。0.2 参考 MyGo 的布局能力，补上了最常用的 flex 子集：主轴 `grow`/`shrink`/`basis`、尺寸 `min_*`/`max_*`、交叉轴 `fill`/`stretch`；0.2.1 再补 row wrap、grid 和滚动容器，0.2.2 把 `rows` 纳入输入框的固有高度，让多行输入走同一套两阶段布局。
 
 实现仍然是确定性的两阶段布局：
 
@@ -90,9 +90,9 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 - X11 事件循环简单，足以证明点击、复选框、IME、重绘链路；
 - C shim 保持了 Nax 的 C FFI 能力边界，不把平台细节泄进 `core`。
 
-0.2.1 用 XIM/Xutf8LookupString 接收输入法提交的 UTF-8，编辑循环支持选区、Home/End/Delete、鼠标定位和滚轮；role/label/hint 会生成语义树 JSON 并发布到 `_NAXUI_A11Y`。GPU 后端走独立的 `gpu/shim.c`：EGL/GLES2 负责矩形/线段批处理，Cairo 负责文字合成，缺少 EGL 时回退 Cairo。它复用同一套 `canvas_t`，因此窗口层和核心布局不需要知道 GPU 细节。
+0.2.1 用 XIM/Xutf8LookupString 接收输入法提交的 UTF-8，编辑循环支持选区、Home/End/Delete、鼠标定位和滚轮；role/label/hint 会生成语义树 JSON 并发布到 `_NAXUI_A11Y`。0.2.2 把 XIM 升级为 `XIMPreeditCallbacks`：预编辑文本、下划线和候选框 spot 由 Nax 在光标处绘制，XIM 不接受回调时退回 `XIMPreeditNothing`；同时拥有 X11 `CLIPBOARD` 选择并处理 `SelectionRequest`/`SelectionNotify`，Ctrl+C/X/V 与 IME 提交共用一套 UTF-8 文本路径。GPU 后端走独立的 `gpu/shim.c`：EGL/GLES2 负责矩形/线段批处理，Cairo 负责文字合成，缺少 EGL 时回退 Cairo；0.2.2 的圆角填充由中心三角扇生成，圆角描边用折线弧段近似。它复用同一套 `canvas_t`，因此窗口层和核心布局不需要知道 GPU 细节。
 
-这不是最终形态。真正的跨平台桌面后端还需要 macOS/Windows 窗口层、字体度量、IME preedit 叠加层、AT-SPI 屏幕阅读器和更完整的 GPU 管线；`canvas_t` 和 `surface_t` 是这些工作的插入点。
+这不是最终形态。真正的跨平台桌面后端还需要 macOS/Windows 窗口层、真实字体度量、AT-SPI 屏幕阅读器和更完整的 GPU 管线；`canvas_t` 和 `surface_t` 是这些工作的插入点。
 
 ## 7. Web 为什么先做服务端 HTML
 
@@ -104,27 +104,27 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 - 替换后按 `data-path` 恢复焦点，并把 `selectionStart` 写回新输入框；
 - `std/http` 和 `std/net.url` 都是 Nax 标准库，没有额外依赖。
 
-0.2.1 已把 WebView 适配器放回本仓库（`webview/shim.c` + `webview/webview.n`）：Linux 下用 `dlopen` 加载 GTK3/WebKitGTK 4.1，`run_html` 直接注入 `web.html` 的序列化结果，避免 HTTP 往返；导航和单向 `eval` 已打通。下一步是把页面 `postMessage` 桥接到 `ui.dispatch`，实现双向 JS/Nax 消息。
+0.2.1 已把 WebView 适配器放回本仓库（`webview/shim.c` + `webview/webview.n`）：Linux 下用 `dlopen` 加载 GTK3/WebKitGTK 4.1，`run_html` 直接注入 `web.html` 的序列化结果，避免 HTTP 往返；导航和单向 `eval` 已打通。0.2.2 通过 WebKit user content manager 注册 `naxui` 消息通道，页面 `window.naxui.post()` 进入 native 消息队列，native `webview.post()` 反向触发页面 `naxui-message` 事件；`pump` 让测试或宿主循环可以非阻塞推进 GTK 事件。
 
 ## 8. 0.2.x 对 MyGo 的参照
 
-MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 0.2.1 保留 X11 + Cairo 这条依赖最少、可在无头 CI 中输出 PNG 的验证路径，同时提供 EGL/GLES2 离屏 GPU 后端，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
+MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 0.2.2 保留 X11 + Cairo 这条依赖最少、可在无头 CI 中输出 PNG 的验证路径，同时提供 EGL/GLES2 离屏 GPU 后端，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
 
-从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.1 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 preedit 叠加层、剪贴板、AT-SPI 桥接和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
+从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.2 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 AT-SPI 桥接、真实字体度量和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
 
 ## 9. 已知取舍
 
 - 文本宽度是估算值，不是字体真实 advance；不同字体会有几像素差异；
-- Native 已支持 IME 提交、选区、Home/End/Delete、鼠标定位和滚轮，但行内 preedit 暂不绘制，多行输入和剪贴板未实现；Web 输入逐键提交并在重渲染后恢复焦点、光标和选区；
+- Native 已支持 IME 提交/preedit、剪贴板、多行输入、选区、Home/End/Delete、鼠标定位和滚轮；Web 输入逐键提交并在重渲染后恢复焦点、光标和选区；
 - 布局已支持 `basis`、row wrap、grid 和滚动容器，但没有虚拟列表、嵌套滚动和完整 CSS 语义；
 - Native 已生成 role/label/hint 语义树并发布 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接未完成；Web 有 `aria-*` 基础；
-- GPU 后端是矩形/线段批处理 + Cairo 文字合成，圆角近似，尚无动画/纹理管线；
-- WebView 目前只覆盖 Linux GTK3/WebKitGTK 4.1 的静态 HTML、导航和单向 `eval`，没有 `postMessage` 双向桥接；
+- GPU 后端是矩形/线段批处理 + Cairo 文字合成，圆角用三角扇/折线弧段近似，尚无动画/纹理管线；
+- WebView 目前只覆盖 Linux GTK3/WebKitGTK 4.1，已有 `postMessage` 双向桥接，但没有 macOS/Windows 实现和打包；
 - 状态在进程内，多用户 Web 会共享；生产需要 session/状态隔离；
 - 没有并发渲染锁；Native 单窗口单线程，Web 由 `std/http` 协程调度；
 - `signal_t<T>` 的订阅是同步调用，没有批处理/去重。
 
-这些取舍在 0.2.1 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
+这些取舍在 0.2.2 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
 
 ## 10. 版本策略
 

@@ -91,7 +91,16 @@ pub fn paint(node_t n, box_t b, canvas_t c) {
                 label = n.placeholder
                 col = muted()
             }
-            c.text(b.x + pad, b.y + (b.h - line_height(n.style.font_size)) / 2, label, n.style.font_size, false, col)
+            if n.style.rows > 1 {
+                var lines = split_lines(label)
+                var ty = b.y + pad
+                for line in lines {
+                    c.text(b.x + pad, ty, line, n.style.font_size, false, col)
+                    ty += line_height(n.style.font_size)
+                }
+            } else {
+                c.text(b.x + pad, b.y + (b.h - line_height(n.style.font_size)) / 2, label, n.style.font_size, false, col)
+            }
         }
         kind_t.CHECKBOX -> {
             paint_checkbox(n, b, c)
@@ -145,6 +154,10 @@ pub fn paint_focus(box_t b, canvas_t c, string path) {
 }
 
 pub fn paint_editing(box_t b, canvas_t c, string path, string text, int font, int pad, int anchor, int caret) {
+    paint_editing_rows(b, c, path, text, font, pad, anchor, caret, 1)
+}
+
+pub fn paint_editing_rows(box_t b, canvas_t c, string path, string text, int font, int pad, int anchor, int caret, int rows) {
     match box_at_path(b, path) {
         is box_t bb -> {
             var start = anchor
@@ -156,16 +169,62 @@ pub fn paint_editing(box_t b, canvas_t c, string path, string text, int font, in
             }
             if start < 0 { start = 0 }
             if end > text.len() { end = text.len() }
-            var ty = bb.y + (bb.h - line_height(font)) / 2
-            if start < end {
-                var sx = bb.x + pad + x_for_caret(text, start, font)
-                var ex = bb.x + pad + x_for_caret(text, end, font)
-                var sw = ex - sx
-                if sw < 2 { sw = 2 }
-                c.rect(sx, ty, sw, line_height(font), 2, rgba(53, 99, 233, 72))
+            var line_h = line_height(font)
+            if rows <= 1 {
+                var ty = bb.y + (bb.h - line_h) / 2
+                if start < end {
+                    var sx = bb.x + pad + x_for_caret(text, start, font)
+                    var ex = bb.x + pad + x_for_caret(text, end, font)
+                    var sw = ex - sx
+                    if sw < 2 { sw = 2 }
+                    c.rect(sx, ty, sw, line_h, 2, rgba(53, 99, 233, 72))
+                }
+                var cx = bb.x + pad + x_for_caret(text, caret, font)
+                c.line(cx, ty + 2, cx, ty + line_h - 2, 2, primary_color())
+                return
             }
-            var cx = bb.x + pad + x_for_caret(text, caret, font)
-            c.line(cx, ty + 2, cx, ty + line_height(font) - 2, 2, primary_color())
+            var lines = split_lines(text)
+            var line_starts = vec<int>.cap_of(4)
+            var at = 0
+            for line in lines {
+                line_starts.push(at)
+                at += line.len() + 1
+            }
+            var first_line = line_index_at(text, start)
+            var last_line = line_index_at(text, end)
+            var row = 0
+            for line in lines {
+                var row_y = bb.y + pad + row * line_h
+                if row >= first_line && row <= last_line {
+                    var line_start = line_starts[row]
+                    var line_end = line_start + line.len()
+                    var seg_start = start
+                    if seg_start < line_start { seg_start = line_start }
+                    var seg_end = end
+                    if seg_end > line_end { seg_end = line_end }
+                    if row == first_line { seg_start = start }
+                    if row == last_line { seg_end = end }
+                    if seg_start < line_start { seg_start = line_start }
+                    if seg_end > line_end { seg_end = line_end }
+                    if seg_start < seg_end {
+                        var sx = bb.x + pad + x_for_caret(line, seg_start - line_start, font)
+                        var ex = bb.x + pad + x_for_caret(line, seg_end - line_start, font)
+                        var sw = ex - sx
+                        if sw < 2 { sw = 2 }
+                        c.rect(sx, row_y, sw, line_h, 2, rgba(53, 99, 233, 72))
+                    }
+                }
+                row += 1
+            }
+            var caret_line = line_index_at(text, caret)
+            var caret_start = line_starts[caret_line]
+            var caret_end = caret_start + lines[caret_line].len()
+            var caret_in_line = caret
+            if caret_in_line < caret_start { caret_in_line = caret_start }
+            if caret_in_line > caret_end { caret_in_line = caret_end }
+            var cx = bb.x + pad + x_for_caret(lines[caret_line], caret_in_line - caret_start, font)
+            var cy = bb.y + pad + caret_line * line_h
+            c.line(cx, cy + 2, cx, cy + line_h - 2, 2, primary_color())
         }
         is null -> {
         }
