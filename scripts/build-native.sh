@@ -11,7 +11,8 @@ mkdir -p "$ROOT/native/lib"
 gcc -O2 -fPIC -c "$ROOT/native/shim.c" -o "$ROOT/native/shim.o"
 gcc -O2 -fPIC -c "$ROOT/native/gl.c" -o "$ROOT/native/gl.o"
 gcc -O2 -fPIC -c "$ROOT/native/text.c" -o "$ROOT/native/text.o"
-ar rcs "$ROOT/native/lib/libnaxui_native.a" "$ROOT/native/shim.o" "$ROOT/native/gl.o" "$ROOT/native/text.o"
+gcc -O2 -fPIC -c "$ROOT/native/platform.c" -o "$ROOT/native/platform.o"
+ar rcs "$ROOT/native/lib/libnaxui_native.a" "$ROOT/native/shim.o" "$ROOT/native/gl.o" "$ROOT/native/text.o" "$ROOT/native/platform.o"
 
 cd "$ROOT"
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build "$SOURCE" -o "$OUTPUT" \

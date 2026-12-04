@@ -1,0 +1,108 @@
+// Portable ABI scaffold for non-Linux builds.
+//
+// This file keeps every nu_* symbol linkable and makes the missing native
+// window/GPU backend explicit at runtime. It is a compile-time scaffold, not a
+// window backend: macOS/Metal and Windows/D3D11 work has to be implemented and
+// verified on those hosts. Linux continues to use shim.c + gl.c.
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+// Nax's linker statically pulls glibc pieces that reference this crtbegin
+// symbol; the native/GPU/WebView shims provide the same definition.
+void *__dso_handle = 0;
+
+static int g_preedit_active = 0;
+static char g_preedit[512] = "";
+static int g_preedit_caret = 0;
+
+int nu_open(int w, int h, const char *title) {
+    (void) w;
+    (void) h;
+    (void) title;
+    fprintf(stderr, "native: %s is a compile-time scaffold; no window backend on this host\n",
+            "portable");
+    return 0;
+}
+
+int nu_snapshot_begin(int w, int h) {
+    (void) w;
+    (void) h;
+    return 0;
+}
+
+int nu_snapshot_end(const char *path) {
+    (void) path;
+    return 1;
+}
+
+void nu_clear(int w, int h, int rgb) { (void) w; (void) h; (void) rgb; }
+void nu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius) {
+    (void) x; (void) y; (void) w; (void) h; (void) rgb; (void) alpha; (void) radius;
+}
+void nu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int width) {
+    (void) x; (void) y; (void) w; (void) h; (void) rgb; (void) alpha;
+    (void) radius; (void) width;
+}
+void nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width) {
+    (void) x1; (void) y1; (void) x2; (void) y2; (void) rgb; (void) alpha; (void) width;
+}
+void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha) {
+    (void) x; (void) y; (void) text; (void) size; (void) bold; (void) rgb; (void) alpha;
+}
+
+int nu_measure_text(const char *text, int size, int bold) {
+    (void) bold;
+    if (!text || size <= 0) return 0;
+    int units = 0;
+    for (int i = 0; text[i]; ) {
+        unsigned char b = (unsigned char) text[i];
+        if (b < 128) {
+            units += 55;
+            i += 1;
+        } else if (b < 224) {
+            units += 60;
+            i += 2;
+        } else if (b < 240) {
+            units += 100;
+            i += 3;
+        } else {
+            units += 100;
+            i += 4;
+        }
+    }
+    return units * size / 100;
+}
+
+void nu_push_clip(int x, int y, int w, int h) {
+    (void) x; (void) y; (void) w; (void) h;
+}
+void nu_pop_clip(void) {}
+void nu_present(void) {}
+int nu_poll(void) { return 2; }
+
+int nu_event_x(void) { return 0; }
+int nu_event_y(void) { return 0; }
+int nu_event_key(void) { return 0; }
+const char *nu_event_text(void) { return ""; }
+int nu_event_scroll(void) { return 0; }
+int nu_event_shift(void) { return 0; }
+int nu_event_ctrl(void) { return 0; }
+int nu_event_alt(void) { return 0; }
+
+void nu_set_a11y_json(const char *json) { (void) json; }
+void nu_set_clipboard(const char *text) { (void) text; }
+void nu_request_paste(void) {}
+int nu_preedit_active(void) { return g_preedit_active; }
+const char *nu_preedit_text(void) { return g_preedit; }
+int nu_preedit_caret(void) { return g_preedit_caret; }
+void nu_set_spot(int x, int y) { (void) x; (void) y; }
+void nu_preedit_draw(int x, int y, int size, int caret_x, int text_w) {
+    (void) x; (void) y; (void) size; (void) caret_x; (void) text_w;
+}
+void nu_close(void) {
+    g_preedit_active = 0;
+    g_preedit[0] = 0;
+    g_preedit_caret = 0;
+}

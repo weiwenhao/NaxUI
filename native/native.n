@@ -95,9 +95,26 @@ fn nu_preedit_draw(int x, int y, int size, int caret_x, int text_w)
 #linkid nu_close
 fn nu_close()
 
+#linkid nu_backend_name
+fn nu_backend_name():libc.cstr
+
+#linkid nu_backend_runtime_verified
+fn nu_backend_runtime_verified():int
+
 // Nax interface implementation: core.paint() drives these calls, so all
 // drawing logic stays in Nax and the shim only knows primitives.
 type surface_t:ui.canvas_t = struct {}
+
+// Compile-time backend family for this binary. Linux currently resolves to
+// linux-gtk3; other targets are explicit scaffolds until they run on a real
+// host.
+pub fn backend_name():string {
+    return nu_backend_name().to_string()
+}
+
+pub fn backend_verified():bool {
+    return nu_backend_runtime_verified() == 1
+}
 
 fn surface_t.clear(&self, int w, int h, ui.color_t bg) {
     nu_clear(w, h, bg.pack())
@@ -292,10 +309,10 @@ fn caret_position(ui.node_t root, ui.box_t box, string path, int px, int py):int
     }
 }
 
-// Open an X11 window. Returns false when no display is available (CI).
+// Open a native window. Returns false when no window backend is available (CI).
 pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
     if nu_open(w, h, title.to_cstr()) == 0 {
-        println('[NaxUI] no X11 display; use native.snapshot() for headless rendering')
+        println(fmt.sprintf('[NaxUI] no window backend available (%s); use native.snapshot() or another backend', backend_name()))
         return false
     }
     use_native_metrics()

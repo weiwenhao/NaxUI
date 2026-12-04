@@ -11,11 +11,15 @@
 /gpu_snapshot
 /webview_demo
 /webview_bridge
+/native_counter_portable
 
 # Native shim build products
 /native/lib/
 /gpu/lib/
 /webview/lib/
+
+# Packaging output
+/dist/
 
 # Local logs
 *.log
