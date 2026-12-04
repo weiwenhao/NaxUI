@@ -9,9 +9,10 @@ OUTPUT="${2:-$ROOT/native_counter}"
 
 mkdir -p "$ROOT/native/lib"
 gcc -O2 -fPIC -c "$ROOT/native/shim.c" -o "$ROOT/native/shim.o"
-ar rcs "$ROOT/native/lib/libnaxui_native.a" "$ROOT/native/shim.o"
+gcc -O2 -fPIC -c "$ROOT/native/gl.c" -o "$ROOT/native/gl.o"
+ar rcs "$ROOT/native/lib/libnaxui_native.a" "$ROOT/native/shim.o" "$ROOT/native/gl.o"
 
 cd "$ROOT"
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build "$SOURCE" -o "$OUTPUT" \
   --ld /usr/bin/ld \
-  --ldflags "-lc -lX11 -lxcb /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1 /usr/lib/x86_64-linux-gnu/libcairo.so.2 $ROOT/native/lib/libnaxui_native.a -dynamic-linker /lib64/ld-linux-x86-64.so.2"
+  --ldflags "-lc -ldl -lm -lX11 -lxcb /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1 /usr/lib/x86_64-linux-gnu/libcairo.so.2 $ROOT/native/lib/libnaxui_native.a -dynamic-linker /lib64/ld-linux-x86-64.so.2"

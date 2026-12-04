@@ -2,7 +2,7 @@ mod naxui
 
 import fmt
 
-pub const VERSION = '0.2.2'
+pub const VERSION = '0.2.3'
 pub const NAME = 'NaxUI'
 
 pub fn version():string {

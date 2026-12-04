@@ -1,6 +1,6 @@
 # NaxUI 设计札记
 
-这份文档记录 0.2 / 0.2.1 / 0.2.2 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
+这份文档记录 0.2 / 0.2.1 / 0.2.2 / 0.2.3 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
 
 ## 1. 先让节点树成为 Nax 的值
 
@@ -83,14 +83,16 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 
 仍未实现虚拟列表、嵌套滚动和完整 CSS flex/grid 语义；这些需要更完整的约束传播和滚动状态，但不要求推翻节点 API。
 
-## 6. Native 为什么用 X11 + Cairo，并单独提供 GPU 后端
+## 6. Native 为什么从 X11 + Cairo 切到 X11 + EGL/GLES2
 
-- 目标环境已有 X11/Cairo，依赖最小；
-- Cairo 能直接输出 PNG，方便无头验证；
-- X11 事件循环简单，足以证明点击、复选框、IME、重绘链路；
-- C shim 保持了 Nax 的 C FFI 能力边界，不把平台细节泄进 `core`。
+- 0.1 先选 X11 + Cairo，是因为目标环境已有运行库、Cairo 能直接输出 PNG、X11 事件循环足够验证点击/复选框/IME/重绘链路；
+- 0.2.3 把窗口呈现换成 EGL/GLES2：`native/gl.c` 用 `eglCreateWindowSurface` 在同一个 X11 `Window` 上建 GLES2 surface，矩形/线段走与 `gpu/shim.c` 相同的批处理和 scissor 裁剪；
+- X11 窗口、XIM/IME、`CLIPBOARD`、`_NAXUI_A11Y` 留在 `native/shim.c`，因此 GPU 化只替换绘制与 present，不改输入和平台服务；
+- EGL/GLES2 通过 `dlopen` 加载，缺少 `libEGL.so.1`/`libGLESv2.so.2` 时自动回退 Cairo；`NAXUI_NATIVE=cairo` 可强制旧路径，方便 CI 和驱动排查。
 
-0.2.1 用 XIM/Xutf8LookupString 接收输入法提交的 UTF-8，编辑循环支持选区、Home/End/Delete、鼠标定位和滚轮；role/label/hint 会生成语义树 JSON 并发布到 `_NAXUI_A11Y`。0.2.2 把 XIM 升级为 `XIMPreeditCallbacks`：预编辑文本、下划线和候选框 spot 由 Nax 在光标处绘制，XIM 不接受回调时退回 `XIMPreeditNothing`；同时拥有 X11 `CLIPBOARD` 选择并处理 `SelectionRequest`/`SelectionNotify`，Ctrl+C/X/V 与 IME 提交共用一套 UTF-8 文本路径。GPU 后端走独立的 `gpu/shim.c`：EGL/GLES2 负责矩形/线段批处理，Cairo 负责文字合成，缺少 EGL 时回退 Cairo；0.2.2 的圆角填充由中心三角扇生成，圆角描边用折线弧段近似。它复用同一套 `canvas_t`，因此窗口层和核心布局不需要知道 GPU 细节。
+0.2.1 用 XIM/Xutf8LookupString 接收输入法提交的 UTF-8，编辑循环支持选区、Home/End/Delete、鼠标定位和滚轮；role/label/hint 会生成语义树 JSON 并发布到 `_NAXUI_A11Y`。0.2.2 把 XIM 升级为 `XIMPreeditCallbacks`：预编辑文本、下划线和候选框 spot 由 Nax 在光标处绘制，XIM 不接受回调时退回 `XIMPreeditNothing`；同时拥有 X11 `CLIPBOARD` 选择并处理 `SelectionRequest`/`SelectionNotify`，Ctrl+C/X/V 与 IME 提交共用一套 UTF-8 文本路径。
+
+0.2.3 的窗口 GPU 路径先用 Cairo 把文字渲染到透明 RGBA 纹理，再作为全屏四边形叠加到 GPU 图形上；这样不需要每帧 readback，也保留了现有字体渲染。离屏 `gpu` 包仍走 pbuffer + readback + Cairo 文字 + PNG，两个后端共享同一套 `canvas_t`，窗口层和核心布局不需要知道 GPU 细节。
 
 这不是最终形态。真正的跨平台桌面后端还需要 macOS/Windows 窗口层、真实字体度量、AT-SPI 屏幕阅读器和更完整的 GPU 管线；`canvas_t` 和 `surface_t` 是这些工作的插入点。
 
@@ -108,9 +110,9 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/
 
 ## 8. 0.2.x 对 MyGo 的参照
 
-MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 0.2.2 保留 X11 + Cairo 这条依赖最少、可在无头 CI 中输出 PNG 的验证路径，同时提供 EGL/GLES2 离屏 GPU 后端，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
+MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 0.2.3 把 Native 主路径换成 X11 + EGL/GLES2：GPU 加速已经落地，但仍由 X11 管理窗口和输入，比整体切 GTK3 的回归面小；GTK3 + `GtkGLArea` + Wayland 作为下一阶段独立后端。无头 CI 继续用 Cairo image surface 输出 PNG，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
 
-从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.2 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 AT-SPI 桥接、真实字体度量和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
+从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.3 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 AT-SPI 桥接、真实字体度量和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
 
 ## 9. 已知取舍
 
@@ -118,13 +120,13 @@ MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango�
 - Native 已支持 IME 提交/preedit、剪贴板、多行输入、选区、Home/End/Delete、鼠标定位和滚轮；Web 输入逐键提交并在重渲染后恢复焦点、光标和选区；
 - 布局已支持 `basis`、row wrap、grid 和滚动容器，但没有虚拟列表、嵌套滚动和完整 CSS 语义；
 - Native 已生成 role/label/hint 语义树并发布 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接未完成；Web 有 `aria-*` 基础；
-- GPU 后端是矩形/线段批处理 + Cairo 文字合成，圆角用三角扇/折线弧段近似，尚无动画/纹理管线；
+- Native 窗口 GPU 路径与离屏 GPU 后端都是矩形/线段批处理 + Cairo 文字合成，圆角用三角扇/折线弧段近似，尚无 glyph atlas、动画/图片管线；
 - WebView 目前只覆盖 Linux GTK3/WebKitGTK 4.1，已有 `postMessage` 双向桥接，但没有 macOS/Windows 实现和打包；
 - 状态在进程内，多用户 Web 会共享；生产需要 session/状态隔离；
 - 没有并发渲染锁；Native 单窗口单线程，Web 由 `std/http` 协程调度；
 - `signal_t<T>` 的订阅是同步调用，没有批处理/去重。
 
-这些取舍在 0.2.2 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
+这些取舍在 0.2.3 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
 
 ## 10. 版本策略
 

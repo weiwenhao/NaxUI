@@ -48,11 +48,26 @@ extern void cairo_clip(cairo_t *cr);
 #define CAIRO_FONT_SLANT_NORMAL 0
 #define CAIRO_LINE_CAP_ROUND 1
 
+// Windowed GPU renderer, implemented in gl.c. These calls are no-ops unless
+// ng_open() successfully created an EGL window surface.
+int ng_open(void *display, unsigned long window, int w, int h);
+int ng_active(void);
+void ng_clear(int rgb);
+void ng_rect(int x, int y, int w, int h, int rgb, int alpha, int radius);
+void ng_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int width);
+void ng_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width);
+void ng_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha);
+void ng_push_clip(int x, int y, int w, int h);
+void ng_pop_clip(void);
+void ng_present(void);
+void ng_close(void);
+
 static Display *g_dpy = NULL;
 static Window g_win = 0;
 static cairo_surface_t *g_surface = NULL;
 static cairo_t *g_cr = NULL;
 static int g_is_snapshot = 0;
+static int g_use_gl = 0;
 static int g_event = 0;
 static int g_event_x = 0;
 static int g_event_y = 0;
@@ -488,8 +503,20 @@ int nu_open(int w, int h, const char *title) {
     }
     XMapWindow(g_dpy, g_win);
     XFlush(g_dpy);
+    const char *backend = getenv("NAXUI_NATIVE");
+    int want_gl = 1;
+    if (backend && strcmp(backend, "cairo") == 0) want_gl = 0;
+    if (want_gl) {
+        g_use_gl = ng_open(g_dpy, (unsigned long) g_win, w, h);
+    }
+    if (g_use_gl) {
+        fprintf(stderr, "native: EGL/GLES2 window backend\n");
+        g_is_snapshot = 0;
+        return 1;
+    }
     g_surface = cairo_xlib_surface_create(g_dpy, g_win, DefaultVisual(g_dpy, screen), w, h);
     g_cr = cairo_create(g_surface);
+    fprintf(stderr, "native: Cairo window backend\n");
     g_is_snapshot = 0;
     return 1;
 }
@@ -497,10 +524,10 @@ int nu_open(int w, int h, const char *title) {
 int nu_snapshot_begin(int w, int h) {
     g_width = w;
     g_height = h;
+    g_is_snapshot = 1;
     g_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
     if (!g_surface) return 0;
     g_cr = cairo_create(g_surface);
-    g_is_snapshot = 1;
     return g_cr ? 1 : 0;
 }
 
@@ -512,7 +539,8 @@ int nu_snapshot_end(const char *path) {
     cairo_surface_destroy(g_surface);
     g_cr = NULL;
     g_surface = NULL;
-    if (g_dpy) {
+    g_is_snapshot = 0;
+    if (!g_use_gl && g_dpy) {
         XCloseDisplay(g_dpy);
         g_dpy = NULL;
         g_win = 0;
@@ -523,12 +551,20 @@ int nu_snapshot_end(const char *path) {
 void nu_clear(int w, int h, int rgb) {
     (void)w;
     (void)h;
+    if (g_use_gl && !g_is_snapshot) {
+        ng_clear(rgb);
+        return;
+    }
     if (!g_cr) return;
     set_rgb(rgb, 255);
     cairo_paint(g_cr);
 }
 
 void nu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_rect(x, y, w, h, rgb, alpha, radius);
+        return;
+    }
     if (!g_cr) return;
     set_rgb(rgb, alpha);
     rounded_path(x, y, w, h, radius);
@@ -536,6 +572,10 @@ void nu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius) {
 }
 
 void nu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int width) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_stroke(x, y, w, h, rgb, alpha, radius, width);
+        return;
+    }
     if (!g_cr) return;
     set_rgb(rgb, alpha);
     cairo_set_line_width(g_cr, width);
@@ -544,6 +584,10 @@ void nu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int w
 }
 
 void nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_line(x1, y1, x2, y2, rgb, alpha, width);
+        return;
+    }
     if (!g_cr) return;
     set_rgb(rgb, alpha);
     cairo_set_line_width(g_cr, width);
@@ -554,6 +598,10 @@ void nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width) {
 }
 
 void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_text(x, y, text, size, bold, rgb, alpha);
+        return;
+    }
     if (!g_cr || !text) return;
     cairo_select_font_face(g_cr, "Noto Sans CJK SC", CAIRO_FONT_SLANT_NORMAL,
                            bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
@@ -564,6 +612,10 @@ void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int al
 }
 
 void nu_present(void) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_present();
+        return;
+    }
     if (!g_cr || !g_surface) return;
     cairo_surface_flush(g_surface);
     if (g_dpy) XFlush(g_dpy);
@@ -694,6 +746,10 @@ int nu_event_alt(void) { return g_event_alt; }
 const char *nu_event_text(void) { return g_event_text; }
 
 void nu_push_clip(int x, int y, int w, int h) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_push_clip(x, y, w, h);
+        return;
+    }
     if (!g_cr) return;
     cairo_save(g_cr);
     cairo_rectangle(g_cr, x, y, w, h);
@@ -701,6 +757,10 @@ void nu_push_clip(int x, int y, int w, int h) {
 }
 
 void nu_pop_clip(void) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_pop_clip();
+        return;
+    }
     if (!g_cr) return;
     cairo_restore(g_cr);
 }
@@ -716,6 +776,10 @@ void nu_set_a11y_json(const char *json) {
 void nu_close(void) {
     if (g_ic) XDestroyIC(g_ic);
     if (g_im) XCloseIM(g_im);
+    if (g_use_gl) {
+        ng_close();
+        g_use_gl = 0;
+    }
     if (g_cr) cairo_destroy(g_cr);
     if (g_surface) cairo_surface_destroy(g_surface);
     if (g_dpy) {
