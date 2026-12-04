@@ -1,0 +1,27 @@
+mod webview_demo
+
+import naxui.core as ui
+import naxui.web.html as html
+import naxui.webview as webview
+
+fn view():ui.node_t {
+    return ui.column().pad(24).gap(12).fill().with_children([
+        ui.heading('NaxUI · WebView'),
+        ui.muted_text('同一棵节点树渲染进 WebKitGTK 窗口，没有独立仓库。'),
+        ui.card().with_children([
+            ui.text('WebView 后端').bold().font(18),
+            ui.input('输入一些文字…').on_input(fn(string value) {}),
+            ui.checkbox('启用通知', true).on_change(fn(bool value) {}),
+            ui.progress(58),
+        ]),
+    ])
+}
+
+fn main() {
+    if !webview.available() {
+        println('[NaxUI] WebKitGTK 4.1 runtime unavailable')
+        return
+    }
+    var page = html.page('NaxUI WebView', view())
+    webview.run_html('NaxUI WebView', page, 560, 480)
+}

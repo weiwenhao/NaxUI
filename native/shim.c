@@ -5,6 +5,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
+#include <X11/keysym.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +36,9 @@ extern void cairo_line_to(cairo_t *cr, double x, double y);
 extern void cairo_show_text(cairo_t *cr, const char *utf8);
 extern void cairo_select_font_face(cairo_t *cr, const char *family, int slant, int weight);
 extern void cairo_set_font_size(cairo_t *cr, double size);
+extern void cairo_save(cairo_t *cr);
+extern void cairo_restore(cairo_t *cr);
+extern void cairo_clip(cairo_t *cr);
 
 #define CAIRO_FORMAT_ARGB32 0
 #define CAIRO_FONT_WEIGHT_NORMAL 0
@@ -51,8 +55,15 @@ static int g_event = 0;
 static int g_event_x = 0;
 static int g_event_y = 0;
 static int g_event_key = 0;
+static int g_event_scroll = 0;
+static char g_event_text[256];
+static int g_event_shift = 0;
+static int g_event_ctrl = 0;
+static int g_event_alt = 0;
 static int g_width = 0;
 static int g_height = 0;
+static XIM g_im = NULL;
+static XIC g_ic = NULL;
 
 // Nax links libc statically; this symbol is normally supplied by crtbegin.
 void *__dso_handle = 0;
@@ -95,7 +106,16 @@ int nu_open(int w, int h, const char *title) {
     XStoreName(g_dpy, g_win, title ? title : "NaxUI");
     Atom wm_delete = XInternAtom(g_dpy, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(g_dpy, g_win, &wm_delete, 1);
-    XSelectInput(g_dpy, g_win, ExposureMask | ButtonPressMask | StructureNotifyMask | KeyPressMask);
+    XSelectInput(g_dpy, g_win, ExposureMask | ButtonPressMask | StructureNotifyMask | KeyPressMask | FocusChangeMask);
+    XSetLocaleModifiers("");
+    g_im = XOpenIM(g_dpy, NULL, NULL, NULL);
+    if (g_im) {
+        g_ic = XCreateIC(g_im,
+                         XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
+                         XNClientWindow, g_win,
+                         XNFocusWindow, g_win,
+                         (void *) 0);
+    }
     XMapWindow(g_dpy, g_win);
     XFlush(g_dpy);
     g_surface = cairo_xlib_surface_create(g_dpy, g_win, DefaultVisual(g_dpy, screen), w, h);
@@ -186,21 +206,83 @@ int nu_poll(void) {
         XEvent e;
         XNextEvent(g_dpy, &e);
         if (e.type == ButtonPress) {
+            if (e.xbutton.button == Button4 || e.xbutton.button == Button5) {
+                g_event = 5;
+                g_event_x = e.xbutton.x;
+                g_event_y = e.xbutton.y;
+                g_event_scroll = e.xbutton.button == Button4 ? 40 : -40;
+                return g_event;
+            }
             g_event = 1;
             g_event_x = e.xbutton.x;
             g_event_y = e.xbutton.y;
+            g_event_shift = (e.xbutton.state & ShiftMask) ? 1 : 0;
+            g_event_ctrl = (e.xbutton.state & ControlMask) ? 1 : 0;
+            g_event_alt = (e.xbutton.state & Mod1Mask) ? 1 : 0;
             return g_event;
         }
         if (e.type == ClientMessage) {
             g_event = 2;
             return g_event;
         }
+        if (e.type == FocusIn) {
+            if (g_ic) XSetICFocus(g_ic);
+            continue;
+        }
+        if (e.type == FocusOut) {
+            if (g_ic) XUnsetICFocus(g_ic);
+            continue;
+        }
         if (e.type == KeyPress) {
-            char buf[8] = {0};
-            KeySym ks;
-            XLookupString(&e.xkey, buf, sizeof(buf), &ks, NULL);
+            if (g_ic && XFilterEvent(&e, g_win)) {
+                continue;
+            }
+            char buf[256] = {0};
+            KeySym ks = 0;
+            int text_len = 0;
+            g_event_shift = (e.xkey.state & ShiftMask) ? 1 : 0;
+            g_event_ctrl = (e.xkey.state & ControlMask) ? 1 : 0;
+            g_event_alt = (e.xkey.state & Mod1Mask) ? 1 : 0;
+            if (g_ic) {
+                Status status = 0;
+                text_len = Xutf8LookupString(g_ic, &e.xkey, buf, sizeof(buf) - 1, &ks, &status);
+                if (status == XBufferOverflow) {
+                    text_len = sizeof(buf) - 1;
+                }
+            } else {
+                text_len = XLookupString(&e.xkey, buf, sizeof(buf) - 1, &ks, NULL);
+            }
+            KeySym sym = XLookupKeysym(&e.xkey, 0);
             g_event = 3;
-            g_event_key = (unsigned char)buf[0];
+            g_event_key = 0;
+            g_event_text[0] = 0;
+            if (sym == XK_Left) g_event_key = 1001;
+            else if (sym == XK_Right) g_event_key = 1002;
+            else if (sym == XK_Home) g_event_key = 1003;
+            else if (sym == XK_End) g_event_key = 1004;
+            else if (sym == XK_Up) g_event_key = 1005;
+            else if (sym == XK_Down) g_event_key = 1006;
+            else if (sym == XK_Delete) g_event_key = 1007;
+            else if (sym == XK_BackSpace) g_event_key = 8;
+            else if (sym == XK_Tab) g_event_key = 9;
+            else if (sym == XK_Escape) g_event_key = 27;
+            else if (sym == XK_Return) g_event_key = 13;
+            else if ((e.xkey.state & ControlMask) && (sym == XK_a || sym == XK_A)) g_event_key = 1010;
+            if (g_event_key != 0) {
+                return g_event;
+            }
+            if (text_len > 0 && (unsigned char) buf[0] >= 32) {
+                if (text_len > (int) sizeof(g_event_text) - 1) {
+                    text_len = (int) sizeof(g_event_text) - 1;
+                }
+                memcpy(g_event_text, buf, text_len);
+                g_event_text[text_len] = 0;
+                g_event = 4;
+                return g_event;
+            }
+            if (text_len > 0) {
+                g_event_key = (unsigned char) buf[0];
+            }
             return g_event;
         }
         if (e.type == DestroyNotify) {
@@ -214,8 +296,35 @@ int nu_poll(void) {
 int nu_event_x(void) { return g_event_x; }
 int nu_event_y(void) { return g_event_y; }
 int nu_event_key(void) { return g_event_key; }
+int nu_event_scroll(void) { return g_event_scroll; }
+int nu_event_shift(void) { return g_event_shift; }
+int nu_event_ctrl(void) { return g_event_ctrl; }
+int nu_event_alt(void) { return g_event_alt; }
+const char *nu_event_text(void) { return g_event_text; }
+
+void nu_push_clip(int x, int y, int w, int h) {
+    if (!g_cr) return;
+    cairo_save(g_cr);
+    cairo_rectangle(g_cr, x, y, w, h);
+    cairo_clip(g_cr);
+}
+
+void nu_pop_clip(void) {
+    if (!g_cr) return;
+    cairo_restore(g_cr);
+}
+
+void nu_set_a11y_json(const char *json) {
+    if (!g_dpy || !g_win || !json) return;
+    Atom prop = XInternAtom(g_dpy, "_NAXUI_A11Y", False);
+    XChangeProperty(g_dpy, g_win, prop, XA_STRING, 8, PropModeReplace,
+                    (const unsigned char *) json, (int) strlen(json));
+    XFlush(g_dpy);
+}
 
 void nu_close(void) {
+    if (g_ic) XDestroyIC(g_ic);
+    if (g_im) XCloseIM(g_im);
     if (g_cr) cairo_destroy(g_cr);
     if (g_surface) cairo_surface_destroy(g_surface);
     if (g_dpy) {
@@ -226,4 +335,6 @@ void nu_close(void) {
     g_surface = NULL;
     g_dpy = NULL;
     g_win = 0;
+    g_ic = NULL;
+    g_im = NULL;
 }

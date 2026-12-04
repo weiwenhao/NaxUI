@@ -29,6 +29,12 @@ fn nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width)
 #linkid nu_text
 fn nu_text(int x, int y, libc.cstr text, int size, int bold, int rgb, int alpha)
 
+#linkid nu_push_clip
+fn nu_push_clip(int x, int y, int w, int h)
+
+#linkid nu_pop_clip
+fn nu_pop_clip()
+
 #linkid nu_present
 fn nu_present()
 
@@ -43,6 +49,24 @@ fn nu_event_y():int
 
 #linkid nu_event_key
 fn nu_event_key():int
+
+#linkid nu_event_text
+fn nu_event_text():libc.cstr
+
+#linkid nu_event_scroll
+fn nu_event_scroll():int
+
+#linkid nu_event_shift
+fn nu_event_shift():int
+
+#linkid nu_event_ctrl
+fn nu_event_ctrl():int
+
+#linkid nu_event_alt
+fn nu_event_alt():int
+
+#linkid nu_set_a11y_json
+fn nu_set_a11y_json(libc.cstr json)
 
 #linkid nu_close
 fn nu_close()
@@ -75,14 +99,39 @@ fn surface_t.text(&self, int x, int y, string s, int size, bool bold, ui.color_t
     nu_text(x, y, s.to_cstr(), size, weight, c.pack(), c.a as int)
 }
 
-fn draw(ui.node_t node, int w, int h, string focus) {
-    var box = ui.layout(node, 24, 24, w - 48)
+fn surface_t.push_clip(&self, int x, int y, int w, int h) {
+    nu_push_clip(x, y, w, h)
+}
+
+fn surface_t.pop_clip(&self) {
+    nu_pop_clip()
+}
+
+fn layout_root(ui.node_t node, int w, int h):ui.box_t {
+    return ui.layout(node, 24, 24, w - 48)
+}
+
+fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret) {
+    var box = layout_root(node, w, h)
     var surface = new surface_t()
     ui.canvas_t canvas = surface
     ui.paint_root(node, box, canvas, w, h)
     if focus.len() > 0 {
         ui.paint_focus(box, canvas, focus)
+        if caret >= 0 {
+            var style = ui.style_at(node, focus)
+            var value = ui.node_text_at(node, focus)
+            ui.paint_editing(box, canvas, focus, value, style.font_size, style.padding, anchor, caret)
+        }
     }
+}
+
+fn draw_plain(ui.node_t node, int w, int h, string focus) {
+    draw_state(node, w, h, focus, 0, -1)
+}
+
+fn publish_a11y(ui.node_t node) {
+    nu_set_a11y_json(ui.a11y_json(node).to_cstr())
 }
 
 // Render any tree to a PNG without opening a window. Works over SSH/CI.
@@ -90,13 +139,17 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
     if nu_snapshot_begin(w, h) == 0 {
         return false
     }
-    draw(node, w, h, '')
+    draw_plain(node, w, h, '')
     var status = nu_snapshot_end(path.to_cstr())
     return status == 0
 }
 
 pub fn snapshot_view(fn():ui.node_t view, int w, int h, string path):bool {
     return snapshot(view(), w, h, path)
+}
+
+pub fn accessibility_json(ui.node_t node):string {
+    return ui.a11y_json(node)
 }
 
 fn next_focus([ui.hit_t] hits, string current):string {
@@ -122,6 +175,36 @@ fn next_focus([ui.hit_t] hits, string current):string {
     return editable[next].path
 }
 
+fn caret_clamp(string value, int at):int {
+    if at < 0 { return 0 }
+    if at > value.len() { return value.len() }
+    return at
+}
+
+fn min_int(int a, int b):int {
+    if a < b { return a }
+    return b
+}
+
+fn max_int(int a, int b):int {
+    if a > b { return a }
+    return b
+}
+
+fn caret_position(ui.node_t root, ui.box_t box, string path, int px):int {
+    var style = ui.style_at(root, path)
+    var value = ui.node_text_at(root, path)
+    match ui.box_at_path(box, path) {
+        is ui.box_t bb -> {
+            var local = px - bb.x - style.padding
+            return ui.caret_for_x(value, local, style.font_size)
+        }
+        is null -> {
+            return value.len()
+        }
+    }
+}
+
 // Open an X11 window. Returns false when no display is available (CI).
 pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
     if nu_open(w, h, title.to_cstr()) == 0 {
@@ -131,13 +214,16 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
     var running = true
     var dirty = true
     var focus = ''
+    var anchor = 0
+    var caret = 0
     var root = view()
-    var box = ui.layout(root, 24, 24, w - 48)
+    var box = layout_root(root, w, h)
     var hits = ui.hit_test(root, box)
+    publish_a11y(root)
 
     for running {
         if dirty {
-            draw(root, w, h, focus)
+            draw_state(root, w, h, focus, anchor, caret)
             nu_present()
             dirty = false
         }
@@ -150,56 +236,182 @@ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
             running = false
             continue
         }
+        if ev == 5 {
+            var px = nu_event_x()
+            var py = nu_event_y()
+            var target = ui.scroll_at(hits, px, py)
+            if target.len() > 0 {
+                ui.dispatch(root, ui.scroll(target, nu_event_scroll()))
+                root = view()
+                box = layout_root(root, w, h)
+                hits = ui.hit_test(root, box)
+                publish_a11y(root)
+                dirty = true
+            }
+            continue
+        }
         if ev == 1 {
             var px = nu_event_x()
             var py = nu_event_y()
+            var shift_click = nu_event_shift() == 1
             match ui.hit_node_at(hits, px, py) {
-                is ui.hit_t h -> {
-                    if h.editable {
-                        focus = h.path
+                is ui.hit_t hit -> {
+                    if hit.editable {
+                        var same = focus == hit.path
+                        if !same {
+                            focus = hit.path
+                            anchor = ui.node_text_at(root, focus).len()
+                        }
+                        caret = caret_position(root, box, focus, px)
+                        if !shift_click || !same {
+                            anchor = caret
+                        }
+                        dirty = true
                     } else {
                         focus = ''
-                        ui.tap(root, h.path)
+                        ui.tap(root, hit.path)
+                        root = view()
+                        box = layout_root(root, w, h)
+                        hits = ui.hit_test(root, box)
+                        publish_a11y(root)
+                        dirty = true
                     }
-                    root = view()
-                    box = ui.layout(root, 24, 24, w - 48)
-                    hits = ui.hit_test(root, box)
-                    dirty = true
                 }
                 is null -> {
                     focus = ''
                     dirty = true
                 }
             }
+            continue
+        }
+        if ev == 4 {
+            if focus.len() == 0 {
+                continue
+            }
+            var committed = nu_event_text().to_string()
+            if committed.len() == 0 {
+                continue
+            }
+            var current = ui.node_text_at(root, focus)
+            caret = caret_clamp(current, caret)
+            anchor = caret_clamp(current, anchor)
+            var start = min_int(anchor, caret)
+            var end = max_int(anchor, caret)
+            var next = ui.remove_range(current, start, end)
+            next = ui.insert_at(next, start, committed)
+            var next_caret = start + committed.len()
+            ui.dispatch(root, ui.input_event(focus, next))
+            root = view()
+            box = layout_root(root, w, h)
+            hits = ui.hit_test(root, box)
+            publish_a11y(root)
+            var refreshed = ui.node_text_at(root, focus)
+            caret = caret_clamp(refreshed, next_caret)
+            anchor = caret
+            dirty = true
+            continue
         }
         if ev == 3 {
             var key = nu_event_key()
             if key == 27 {
                 running = false
+                continue
             }
             if key == 9 {
                 focus = next_focus(hits, focus)
+                if focus.len() > 0 {
+                    var value = ui.node_text_at(root, focus)
+                    caret = value.len()
+                    anchor = caret
+                }
+                dirty = true
+                continue
+            }
+            if focus.len() == 0 {
+                continue
+            }
+            var current = ui.node_text_at(root, focus)
+            caret = caret_clamp(current, caret)
+            anchor = caret_clamp(current, anchor)
+            var shift = nu_event_shift() == 1
+            var ctrl = nu_event_ctrl() == 1
+            if key == 1010 || (ctrl && (key == 97 || key == 65)) {
+                anchor = 0
+                caret = current.len()
+                dirty = true
+                continue
+            }
+            if key == 1001 {
+                caret = ui.prev_char(current, caret)
+                if !shift { anchor = caret }
+                dirty = true
+                continue
+            }
+            if key == 1002 {
+                caret = ui.next_char(current, caret)
+                if !shift { anchor = caret }
+                dirty = true
+                continue
+            }
+            if key == 1003 {
+                caret = 0
+                if !shift { anchor = caret }
+                dirty = true
+                continue
+            }
+            if key == 1004 {
+                caret = current.len()
+                if !shift { anchor = caret }
+                dirty = true
+                continue
+            }
+            if key == 1005 || key == 1006 {
+                continue
+            }
+            var next = current
+            var edited = false
+            var next_caret = caret
+            if key == 8 {
+                if anchor != caret {
+                    var start = min_int(anchor, caret)
+                    var end = max_int(anchor, caret)
+                    next = ui.remove_range(current, start, end)
+                    next_caret = start
+                    edited = true
+                } else if caret > 0 {
+                    var start = ui.prev_char(current, caret)
+                    next = ui.remove_range(current, start, caret)
+                    next_caret = start
+                    edited = true
+                }
+            } else if key == 1007 {
+                if anchor != caret {
+                    var start = min_int(anchor, caret)
+                    var end = max_int(anchor, caret)
+                    next = ui.remove_range(current, start, end)
+                    next_caret = start
+                    edited = true
+                } else if caret < current.len() {
+                    var end = ui.next_char(current, caret)
+                    next = ui.remove_range(current, caret, end)
+                    next_caret = caret
+                    edited = true
+                }
+            } else if key == 13 {
+                edited = false
+            }
+            if edited {
+                ui.dispatch(root, ui.input_event(focus, next))
+                root = view()
+                box = layout_root(root, w, h)
+                hits = ui.hit_test(root, box)
+                publish_a11y(root)
+                var refreshed = ui.node_text_at(root, focus)
+                caret = caret_clamp(refreshed, next_caret)
+                anchor = caret
                 dirty = true
             }
-            if key != 27 && key != 9 && focus.len() > 0 {
-                var current = ui.node_text_at(root, focus)
-                var next = current
-                var edited = false
-                if key == 8 || key == 127 {
-                    next = ui.drop_last_char(current)
-                    edited = true
-                } else if key >= 32 && key <= 126 {
-                    next = current + fmt.sprintf('%c', key as u8)
-                    edited = true
-                }
-                if edited {
-                    ui.dispatch(root, ui.input_event(focus, next))
-                    root = view()
-                    box = ui.layout(root, 24, 24, w - 48)
-                    hits = ui.hit_test(root, box)
-                    dirty = true
-                }
-            }
+            continue
         }
     }
     nu_close()

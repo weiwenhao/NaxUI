@@ -2,13 +2,17 @@
 
 NaxUI 是面向 [Nax](https://github.com/naxlang/nax) 的 GUI 框架。它不是一个把别的 UI 体系翻译成 Nax 的绑定层，而是从 Nax 的值语义、类型前置语法、`struct`/`union`/`interface`/泛型、`mod` 包结构和 C FFI 出发，重新设计一套写起来像 Nax 的界面 API。
 
-当前版本 **0.2.0** 提供三种后端：
+当前版本 **0.2.1** 提供五种后端/适配器：
 
-- `naxui.web`：把同一棵节点树序列化为 HTML，用 `std/http` 接收事件并重新渲染；适合快速原型、远程预览和以后接入 WebView。
+- `naxui.web`：把同一棵节点树序列化为 HTML，用 `std/http` 接收事件并重新渲染；适合快速原型、远程预览和浏览器审查。
 - `naxui.native`：通过一个很小的 C shim 调用 X11 + Cairo，在 Linux 桌面打开原生窗口；也可以离屏渲染 PNG，便于 CI/无头环境。
 - `naxui.headless`：不创建 DOM、不打开窗口，直接输出节点树和布局盒，供测试、截图流水线或代码代理检查界面。
+- `naxui.gpu`：EGL/GLES2 离屏渲染后端，矩形/线段走 GPU，文字用 Cairo 合成；没有 EGL 时自动回退 Cairo。
+- `naxui.webview`：仓库内的 WebKitGTK 4.1 适配器，把 `web.html` 的页面装进原生窗口；不是另一个仓库。
 
 框架本身是一个 Nax library package（`naxui/package.toml`），示例放在同一个 package 的 `examples/` 下。
+
+版本线保持在 **0.2.x**；`0.3.0` 需要维护者明确告知后再升级，日常迭代只递增 patch 版本。
 
 0.2 参考 MyGo 的交互和布局能力，补上了四块：
 
@@ -17,6 +21,14 @@ NaxUI 是面向 [Nax](https://github.com/naxlang/nax) 的 GUI 框架。它不是
 - **Native 文本编辑**：输入框可点击/Tab 聚焦，支持 ASCII 输入、Backspace 与焦点框；仍是受控组件。
 - **基础可访问性**：Web 输出 `aria-label`、`progressbar`/`separator` 角色和 `:focus-visible` 样式。
 
+0.2.1 继续把差距补齐：
+
+- **Native 文本编辑**：XIM/Xutf8LookupString 接收 IME 提交的 UTF-8 文本，支持选区（Shift+方向键、Ctrl+A、Shift+点击）、Home/End、Delete、鼠标点击定位光标和滚轮滚动。
+- **高级布局**：`flex-basis`、row wrap、grid、滚动容器、裁剪与滚动命中测试；Native/Web 同步。
+- **Native 无障碍语义树**：`node_t` 的 role/label/hint 生成 JSON，通过 X11 `_NAXUI_A11Y` 属性发布。
+- **GPU 后端**：EGL + GLES2 离屏渲染，批量矩形/线段、scissor 裁剪、Cairo 文字合成与自动回退。
+- **WebView 后端**：仓库内 `webview/shim.c` + `webview/webview.n`，Linux 使用 GTK3/WebKitGTK 4.1。
+
 ## 快速开始
 
 ### 依赖
@@ -24,6 +36,8 @@ NaxUI 是面向 [Nax](https://github.com/naxlang/nax) 的 GUI 框架。它不是
 - Nax `v0.7.4` 或更新版本（本仓库使用源码构建的 `nax-src/build/nax`）。
 - Web 后端只依赖 Nax 标准库 `std/http`。
 - Native 后端需要 Linux 上的 X11 与 Cairo 运行库：`libX11`、`libcairo`、`libxcb`。构建 shim 需要 `gcc` 和 `ar`。
+- GPU 后端需要 `libEGL.so.1` 与 `libGLESv2.so.2`（Mesa 即可）；同样用 `dlopen` 加载，不需要开发头文件。缺少 EGL 时自动回退 Cairo。
+- WebView 后端在 Linux 需要 GTK3 与 WebKitGTK 4.1 运行库：`libgtk-3.so.0`、`libwebkit2gtk-4.1.so.0`。
 - 中文字体建议安装 Noto Sans CJK SC（本仓库的快照使用它）。
 
 ### 构建 Nax
@@ -76,6 +90,24 @@ cd naxui
 
 如果没有 `DISPLAY`，程序仍会先写出 `naxui-native.png`，然后打印无显示器的提示并退出。CI 可以直接把这一步当作截图任务。
 
+### 运行 GPU 快照
+
+```bash
+cd naxui
+bash scripts/build-gpu.sh
+./gpu_snapshot
+# 写出 naxui-gpu.png；日志会说明走 EGL 还是 Cairo fallback
+```
+
+### 运行 WebView 示例
+
+```bash
+cd naxui
+bash scripts/build-webview.sh
+./webview_demo
+# 需要图形会话；CI 可用 xvfb-run
+```
+
 ### 测试
 
 ```bash
@@ -84,7 +116,7 @@ NAX_ROOT="$(cd .. && pwd)/nax-src" \
   ../nax-src/build/nax test tests/tests.n
 ```
 
-当前 21 个测试覆盖 signal、颜色、节点树、事件分发、布局、命中测试、canvas 接口、HTML 序列化、输入/复选框、文本换行、flex 增长/收缩/上限/拉伸、受控输入、可访问性标记和焦点盒查询。
+当前 36 个测试覆盖 signal、颜色、节点树、事件分发、布局、命中测试、canvas 接口、HTML 序列化、输入/复选框、文本换行、flex 增长/收缩/上限/拉伸、`flex-basis`、wrap、grid、行内文本固有高度、滚动偏移与滚动命中、UTF-8 编辑辅助、光标吸附、可访问性树、可访问性 HTML 标记和焦点盒查询。
 
 ## 一分钟看懂 API
 
@@ -139,10 +171,11 @@ fn main() {
 | --- | --- |
 | `ui.column()` | 纵向容器 |
 | `ui.row()` | 横向容器 |
+| `ui.grid(n)` | 固定 `n` 列的网格容器 |
 | `ui.card()` | 带内边距、圆角、边框和白色底的面板 |
 | `ui.text(s)` / `ui.heading(s)` / `ui.muted_text(s)` | 文本、标题、弱化说明 |
 | `ui.button(label)` / `ui.primary_button(label)` | 次要/主要按钮 |
-| `ui.input(placeholder)` / `ui.input_value(placeholder, value)` | 文本输入框；带初值/受控值时用 `input_value`（Web 逐键，Native 支持 ASCII 编辑） |
+| `ui.input(placeholder)` / `ui.input_value(placeholder, value)` | 文本输入框；带初值/受控值时用 `input_value`（Web 逐键，Native 支持 IME、选区和光标定位） |
 | `ui.checkbox(label, checked)` | 复选框 |
 | `ui.divider()` | 水平分隔线 |
 | `ui.spacer(h)` | 固定高度占位 |
@@ -157,8 +190,13 @@ fn main() {
 | `.w(n)` / `.h(n)` / `.size(w, h)` | 固定尺寸 |
 | `.fill()` | 在父容器内容宽度内撑满 |
 | `.grow(n)` / `.shrink(n)` | flex 主轴增长/收缩权重 |
+| `.basis(n)` | flex 主轴初始尺寸（`flex-basis`） |
 | `.min_w(n)` / `.min_h(n)` / `.max_w(n)` / `.max_h(n)` | 尺寸约束 |
 | `.stretch()` | 在交叉轴撑满父内容 |
+| `.wrap()` | row 子节点超出时换行 |
+| `.cols(n)` | 设置 grid 列数 |
+| `.scroll()` | 把容器变成纵向滚动视口 |
+| `.scroll_to(n)` | 设置滚动偏移，便于受控滚动 |
 | `.bg(color)` / `.fg(color)` | 背景/前景色 |
 | `.font(n)` / `.bold()` | 字号/粗体 |
 | `.radius(n)` / `.border(color, width)` | 圆角/边框 |
@@ -167,9 +205,11 @@ fn main() {
 | `.set_checked(bool)` / `.set_disabled(bool)` | 状态 |
 | `.set_text(s)` | 设置输入框/文本节点的内容（配合受控输入） |
 | `.named(s)` | 给节点一个可读 key，便于 headless 调试 |
+| `.role(s)` / `.label(s)` / `.hint(s)` | 设置无障碍角色、标签和提示 |
 | `.on_click(fn() { ... })` | 点击 |
 | `.on_input(fn(string) { ... })` | 输入 |
 | `.on_change(fn(bool) { ... })` | 复选框状态变化 |
+| `.on_scroll(fn(int) { ... })` | 容器滚动，参数为像素增量 |
 
 颜色使用 `ui.rgb(r, g, b)`、`ui.rgba(r, g, b, a)`、`ui.gray(v)`，也可以 `ui.primary_color()`、`ui.ink()`、`ui.muted()` 等语义色。
 
@@ -195,6 +235,7 @@ type event_t = union {
     click_ev_t click
     input_ev_t input
     change_ev_t change
+    scroll_ev_t scroll
 }
 ```
 
@@ -230,6 +271,18 @@ println(headless.tree(root))
 println(headless.boxes(root, 720))
 ```
 
+```nax
+import naxui.gpu as gpu
+gpu.snapshot(view(), 520, 380, 'gpu.png')   // EGL/GLES2，失败时回退 Cairo
+```
+
+```nax
+import naxui.web.html as html
+import naxui.webview as webview
+var page = html.page('Title', view())
+webview.run_html('Title', page, 560, 480)   // GTK3 + WebKitGTK 4.1
+```
+
 ### Canvas 接口
 
 核心绘制只依赖接口：
@@ -241,24 +294,28 @@ type canvas_t = interface {
     fn stroke(int x, int y, int w, int h, int radius, int width, color_t c)
     fn line(int x1, int y1, int x2, int y2, int width, color_t c)
     fn text(int x, int y, string s, int size, bool bold, color_t c)
+    fn push_clip(int x, int y, int w, int h)
+    fn pop_clip()
 }
 ```
 
-`native` 里的 `surface_t:canvas_t` 把每个方法转发给 C shim；测试里的 `fake_canvas_t` 只统计调用次数。以后接 GPU、SVG、终端或图片后端，只需要实现这五个方法。
+`native`、`gpu` 里的 `surface_t:canvas_t` 把每个方法转发给 C shim；测试里的 `fake_canvas_t` 只统计调用次数。以后接 SVG、终端或图片后端，只需要实现这七个方法。
 
 ## 架构
 
 ```mermaid
 flowchart TD
     View["视图函数 fn():node_t"] --> Tree["node_t 值树"]
-    Tree --> Layout["layout: flex 子集 + 文本换行"]
+    Tree --> Layout["layout: flex/grid/scroll + 文本换行"]
     Layout --> Boxes["box_t 布局盒"]
     Boxes --> Paint["core.paint(canvas_t)"]
     Paint --> Native["native.surface_t -> C shim -> X11/Cairo"]
+    Paint --> GPU["gpu.surface_t -> EGL/GLES2 + Cairo 文字"]
     Tree --> HTML["web.html -> HTML/CSS"]
     HTML --> HTTP["std/http: GET / + POST /event"]
+    HTML --> WebView["webview -> GTK3/WebKitGTK"]
     Boxes --> Headless["headless.tree / headless.boxes"]
-    Event["click/input/change"] --> Dispatch["ui.dispatch / ui.tap"]
+    Event["click/input/change/scroll"] --> Dispatch["ui.dispatch / ui.tap"]
     Dispatch --> View
 ```
 
@@ -279,7 +336,12 @@ naxui/
   native/
     native.n               # C FFI、canvas_t 实现、窗口循环、PNG 快照
     shim.c                 # X11 + Cairo C shim
-    lib/libnaxui_native.a  # 构建产物
+  gpu/
+    gpu.n                  # EGL/GLES2 canvas_t 实现、PNG 快照
+    shim.c                 # EGL/GLES2 + Cairo 文字合成 C shim
+  webview/
+    webview.n              # WebView 句柄 API
+    shim.c                 # GTK3 + WebKitGTK 4.1 C shim
   headless/
     headless.n             # 无 DOM 后端
   examples/
@@ -287,44 +349,50 @@ naxui/
     todo/                   # Web todo（动态列表、增删、勾选）
     native_counter/         # Native 计数器 + PNG
     showcase/               # 全组件展示 + PNG
-  scripts/build-native.sh
+    gpu_snapshot/           # GPU PNG 快照
+    webview_demo/           # WebKitGTK 窗口示例
+  scripts/
+    build-native.sh
+    build-gpu.sh
+    build-webview.sh
   tests/tests.n
 ```
 
 ## 与 MyGo 的比较
 
-| 维度 | MyGo | NaxUI 0.2 |
+| 维度 | MyGo | NaxUI 0.2.1 |
 | --- | --- | --- |
 | 视图模型 | 视图是应用状态的 Go 函数；原生 UI 通过 `ui.Column(c).Children(func(){...})` 命令式构造 | 视图是 `fn():node_t`；`node_t` 值链返回新树，子节点是真正的 `[node_t]` |
 | 状态 | Go 闭包/字段 | `signal<T>` + 普通 Nax `struct` |
-| 原生渲染 | Go 自绘 GPU，不依赖 WebView | Cairo + X11 C shim，Nax 负责布局和绘制指令 |
-| Web 模式 | 系统 WebView 承载网页，Go 通过生成的 TS 客户端通信 | 同一棵节点树序列化为 HTML；事件 POST 回 Nax 进程，后续可接 nature-webview |
+| 原生渲染 | Go 自绘 GPU，不依赖 WebView | X11 + Cairo 主路径，另有 EGL/GLES2 离屏 GPU 后端；Nax 负责布局和绘制指令 |
+| Web 模式 | 系统 WebView 承载网页，Go 通过生成的 TS 客户端通信 | 同一棵节点树序列化为 HTML；HTTP Web 和仓库内 WebKitGTK WebView 两种承载方式 |
 | 事件 | `Clicked()` 轮询式 API | `event_t` tagged union + `on_click`/`on_input`/`on_change` 闭包 |
-| 交互/布局 | flexbox/grid、GPU 动画、原生 IME、无障碍 | flex 子集、Web 逐键输入、Native ASCII 编辑、Web `aria-*` 基础 |
+| 交互/布局 | flexbox/grid、GPU 动画、原生 IME、无障碍 | flex 子集 + basis/wrap/grid/滚动、Native IME/选区、Native 无障碍语义树、Web `aria-*` |
 | 交付 | 单文件 Go 二进制，带完整桌面 API | Nax library package + 示例；窗口/菜单/托盘/打包仍在路线图 |
 
 NaxUI 借用了 MyGo 最重要的判断：**视图就是状态的函数**。区别在于 Nax 的值语义让“构造一棵新树”非常自然，不需要在 builder 和回调之间来回切换；同时 Nax 的泛型/union/interface 足以把 signal、事件和后端抽象直接写进语言，而不是生成 TypeScript 或依赖反射。
 
 ## 与 NSGo 的比较
 
-| 维度 | NSGo | NaxUI 0.2 |
+| 维度 | NSGo | NaxUI 0.2.1 |
 | --- | --- | --- |
 | 组件 | `func Root(cx *core.Scope) core.Node`，组件只运行一次 | 组件就是返回 `node_t` 的 Nax 函数；默认每次事件重新执行 |
 | 更新 | signal 只更新读取它的部分，保留节点树 | 先做事件驱动的整树重建；signal 订阅为未来细粒度更新留接口 |
-| 样式/布局 | flexbox、grid、CSS/Tailwind、主题、动画 | column/row + grow/shrink/min/max/stretch、pad/gap/fill/align、文本换行；Web 端用内联 CSS |
-| 平台 | 各平台原生控件，覆盖桌面/移动/手表/小程序 | 0.2 聚焦 Linux X11 + Web + headless；`canvas_t` 预留其他后端 |
+| 样式/布局 | flexbox、grid、CSS/Tailwind、主题、动画 | column/row/grid + grow/shrink/basis/wrap/min/max/stretch、滚动容器、文本换行；Web 端用内联 CSS |
+| 平台 | 各平台原生控件，覆盖桌面/移动/手表/小程序 | 0.2.1 聚焦 Linux X11 + Web + WebView + GPU + headless；`canvas_t` 预留其他后端 |
 | 测试 | `nsgotest` 模拟按键、输入、截图 | headless 树/布局检查 + `nax test` 单元测试 + Native PNG 快照 |
-| 工具链 | `nsgo` CLI 创建、热更新、打包、DevTools | 0.2 提供 `scripts/build-native.sh` 和示例构建命令 |
+| 工具链 | `nsgo` CLI 创建、热更新、打包、DevTools | 0.2.1 提供 native/gpu/webview 构建脚本和示例构建命令 |
 
 NSGo 的“组件只运行一次 + 细粒度 signal”在超大型界面上更省，但对编译器/运行时要求更高。NaxUI 选择先实现可验证的 immediate-mode 路径：事件后重新执行视图函数，布局和绘制都是纯值操作，GC 回收旧树；这在 Nax 的 `.n` 模式（带 GC、协程调度）下实现成本低、行为可预测。后续可以在 `node_t.path` 和 signal 订阅的基础上做按路径的局部重绘。
 
 ## 与 nature-webview / WebView 路线
 
-`nature-webview` 证明了 Nax 可以通过 C FFI 驱动系统 WebView。NaxUI 0.2 的 Web 后端暂时不嵌入 WebView，而是把 HTML 交给任意浏览器/HTTP 客户端：
+`nature-webview` 证明了 Nax 可以通过 C FFI 驱动系统 WebView。参照 MyGo 的“WebView 属于框架本体”路线，NaxUI 0.2.1 把适配器直接放在本仓库，而不是拆成另一个库：
 
-- 好处：无头环境、远程开发、CI 截图和审查链接都不需要 GUI；
-- 代价：事件需要经过 HTTP 往返，输入延迟和离线能力不如嵌入式 WebView；
-- 路线：`web.html` 的序列化协议与事件路径已经稳定，接入 `nature-webview` 时只需要把同一份 HTML 注入 WebView，并把 `postMessage` 转成 `ui.dispatch`。
+- `webview/shim.c` 用 `dlopen` 加载 GTK3 与 WebKitGTK 4.1，`webview/webview.n` 暴露 `create`/`set_html`/`navigate`/`eval`/`run`/`destroy`；
+- `run_html` 把 `web.html` 的同一份序列化结果装进原生窗口，不需要 HTTP 往返；
+- HTTP Web 后端继续保留，服务无头环境、远程预览和 CI；
+- 下一步是把页面里的 `postMessage` 桥接到 `ui.dispatch`，并支持双向 JS/Nax 消息；目前先覆盖静态 HTML、导航和单向 `eval`。
 
 ## 实现细节
 
@@ -335,23 +403,27 @@ NSGo 的“组件只运行一次 + 细粒度 signal”在超大型界面上更�
 1. `measure(node, avail)` 计算自然尺寸：文本按 UTF-8 字符估算宽度并换行，按钮按文本 + 内边距，容器累加子节点和 `gap`；
 2. `arrange(node, path, x, y, w, h)` 生成 `box_t` 树：column 从上到下、row 从左到右；主轴按 `grow`/`shrink` 权重分配剩余空间，再用 `min_*`/`max_*` 夹紧；交叉轴按 `align_t` 定位，`fill()`/`stretch()` 撑满父内容。
 
-文本宽度是近似值（ASCII 0.55em、CJK 1em）。这样做的好处是布局完全确定、跨后端一致、单元测试稳定；代价是字体差异会有几像素偏差。后续可以把 `text_width` 换成后端字体度量回调。0.2 的 flex 是子集：支持 grow/shrink、min/max 和 stretch，不支持 `flex-basis`、wrap、grid、滚动容器。
+0.2.1 在这套两阶段布局上补了 `basis`、row wrap、grid 和滚动容器：`basis` 作为主轴初始尺寸，wrap 按父内容宽度分行，grid 按固定列数计算单元尺寸，滚动容器用 `scroll_y` 偏移子节点并在 paint/hit-test 时裁剪。文本宽度仍是近似值（ASCII 0.55em、CJK 1em），因此布局完全确定、跨后端一致、单元测试稳定；代价是字体差异会有几像素偏差。虚拟列表和嵌套滚动仍未实现。
 
 ### Web 事件协议
 
 - 初始 `GET /` 返回完整 HTML；
 - 可交互节点带 `data-path`、`data-click`/`data-input`/`data-change`；
 - 页面脚本用事件委托监听点击、逐键 `input`、复选框 `change`，`fetch POST /event` 发送 `path`、`event`、`value`；
+- 滚动容器输出 `data-scroll`，滚轮增量通过同一 `POST /event` 发送 `scroll` 事件；
 - 服务端解析表单（`net.url.decode`）、重新执行视图函数、`ui.dispatch` 触发闭包，再返回 `#naxui-root` 片段；
-- 前端用 `outerHTML` 替换根节点，事件监听器挂在 `document` 上，因此不需要重新绑定；重渲染后按 `data-path` 恢复输入焦点和光标位置。
-- 可访问性输出包括 `aria-label`、`role="progressbar"`/`role="separator"`、`aria-valuenow` 和 `:focus-visible` 焦点环。
+- 前端用 `outerHTML` 替换根节点，事件监听器挂在 `document` 上，因此不需要重新绑定；重渲染后按 `data-path` 恢复输入焦点、光标和选区。
+- 可访问性输出包括 `aria-label`、`aria-description`/`role`、`aria-valuenow` 和 `:focus-visible` 焦点环；Native 侧生成同源的语义树。
 
 ### Native shim
 
 `native/shim.c` 只暴露 C ABI 原语：
 
 - `nu_open`/`nu_poll`/`nu_present`/`nu_close`：X11 窗口和事件；
-- `nu_rect`/`nu_stroke`/`nu_line`/`nu_text`/`nu_clear`：Cairo 绘制；
+- `nu_rect`/`nu_stroke`/`nu_line`/`nu_text`/`nu_clear`：Cairo 绘制，含 `push_clip`/`pop_clip`；
+- XIM/Xutf8LookupString：接收输入法提交的 UTF-8 文本；Shift/Ctrl+A/方向键/Home/End/Delete 和鼠标位置进入同一套编辑循环；
+- `nu_event_scroll`：把滚轮转换成 `scroll_ev_t`；
+- `_NAXUI_A11Y`：把 role/label/hint 语义树 JSON 发布到窗口属性；
 - `nu_snapshot_begin`/`nu_snapshot_end`：Cairo image surface + PNG。
 
 Cairo 通过稳定 C ABI 调用，不依赖 cairo 头文件；这样在只装了运行库的容器里也能构建。Nax 自带链接器只接受静态 `.a`/`.o`，所以 native 示例使用：
@@ -369,19 +441,23 @@ Cairo 通过稳定 C ABI 调用，不依赖 cairo 头文件；这样在只装了
 
 ## 已验证
 
-- `nax test tests/tests.n`：21/21 通过；
-- Web 计数器：`GET /health` 返回 `ok`；点击 `+1` 让计数从 0→1→2，Reset 回到 0；逐键输入 `张三` 后服务端重渲染，输入值、焦点路径和问候语都保持正确；
-- Todo：初始 3 项、2 项未完成；添加后变为 4 项、3 项未完成；取消首项完成状态后为 4 项、4 项未完成；删除后回到 3 项、3 项未完成；
-- Native：Xvfb 下窗口循环运行 3 秒无崩溃；XTest 发送 Tab+a+b+c+Backspace 后，像素变化只落在输入框/问候语区域；无头快照写出 480×560 PNG，内容边界 52..427，未溢出画布；
-- Showcase：680×820 PNG，长中文文本换行后内容边界 55..624，纵向 55..791，未溢出画布。
+- `nax test tests/tests.n`：36/36 通过；
+- Web 计数器：`GET /health` 返回 `ok`；点击 `+1` 让计数从 0→1→2，Reset 回到 0；逐键输入 `张三` 后服务端重渲染，输入值、焦点路径、光标和选区都保持正确；
+- Todo：初始 3 项、2 项未完成；添加后变为 4 项、3 项未完成；切换首项完成状态后为 4 项、4 项未完成；删除后回到 3 项、3 项未完成；
+- Native：Xvfb 下窗口循环运行无崩溃；受控输入支持 IME UTF-8、Tab 聚焦、方向键/Home/End、Shift 选区、Ctrl+A、Backspace/Delete 和鼠标定位；无头快照写出 480×560 PNG；
+- Showcase：680×1040 PNG，包含 grid、wrap、滚动和语义树示例，内容未溢出画布；
+- GPU：EGL/GLES2 可用时写出 520×380 `naxui-gpu.png`；缺少 EGL 时自动回退 Cairo；
+- WebView：Xvfb 下 GTK3/WebKitGTK 4.1 窗口循环运行，静态 HTML 加载和 `eval` 路径已验证。
 
 ## 限制与路线图
 
 当前明确不做/未完成：
 
-- Native 输入框已支持 ASCII 编辑、Tab 聚焦、Backspace/Delete、焦点框和受控输入，但暂不支持 IME、选区、鼠标光标定位、多行输入和剪贴板；
-- 布局是 flex 子集：支持 grow/shrink、min/max、stretch，没有 `flex-basis`、wrap、grid、滚动容器和虚拟列表；
-- 可访问性只有 Web 基础：`aria-label`、`role`、`:focus-visible` 和 reduced-motion；Native 尚未暴露无障碍树；
+- Native 输入框已支持 IME 提交文本、选区、鼠标光标、Home/End、Delete 和滚轮，但行内预编辑（preedit）文本暂不绘制，多行输入和剪贴板尚未实现；
+- 布局已支持 `flex-basis`、wrap、grid 和滚动容器，但还没有虚拟列表、嵌套滚动和完整 CSS flex/grid 语义；
+- Native 无障碍已发布 role/label/hint 语义树 JSON 到 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接尚未完成；
+- GPU 后端是矩形/线段批处理 + Cairo 文字合成，圆角为近似绘制，且没有动画/纹理管线；
+- WebView 只覆盖 Linux GTK3 + WebKitGTK 4.1，目前是静态 HTML + 单向 `eval`，还没有 `postMessage` 双向桥接；
 - 没有动画、主题系统、SVG/图标、图片、富文本和字体度量；
 - 没有窗口菜单、托盘、对话框、多窗口、热重载、打包/签名/更新；
 - Web 后端是整树重建，不支持并发用户隔离（状态在进程内全局）；
@@ -389,11 +465,11 @@ Cairo 通过稳定 C ABI 调用，不依赖 cairo 头文件；这样在只装了
 
 路线图优先级：
 
-1. `native` 输入法、选区、鼠标光标定位和剪贴板；
+1. Native 剪贴板、IME preedit 叠加层和 AT-SPI 屏幕阅读器桥接；
 2. `node_t.path` + signal 订阅的局部重绘；
-3. `nature-webview` 适配器，把 HTML/事件协议接进系统 WebView；
-4. `flex-basis`/wrap/grid、图片/图标、滚动/虚拟列表；
-5. 主题、动画、Native 无障碍与多窗口桌面 API；
+3. WebView `postMessage` 双向桥接、macOS/Windows WebView 和打包；
+4. 图片/图标、虚拟列表、富文本、字体度量和动画/主题；
+5. 多窗口、菜单/托盘/对话框桌面 API；
 6. macOS/Windows 后端和打包工具链。
 
 ## 许可

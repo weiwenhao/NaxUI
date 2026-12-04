@@ -1,0 +1,102 @@
+mod webview
+
+import libc
+
+// In-repo WebView backend. On Linux it embeds WebKitGTK 4.1 in a GTK3 window;
+// the shim loads both libraries with dlopen, so no dev headers are required.
+
+type handle_t = anyptr
+
+#linkid webview_available
+fn webview_available():int
+
+#linkid webview_create
+fn webview_create(int debug, anyptr parent):handle_t
+
+#linkid webview_destroy
+fn webview_destroy(handle_t w)
+
+#linkid webview_run
+fn webview_run(handle_t w)
+
+#linkid webview_terminate
+fn webview_terminate(handle_t w)
+
+#linkid webview_set_title
+fn webview_set_title(handle_t w, libc.cstr title)
+
+#linkid webview_set_size
+fn webview_set_size(handle_t w, int width, int height, int hint)
+
+#linkid webview_set_html
+fn webview_set_html(handle_t w, libc.cstr html)
+
+#linkid webview_navigate
+fn webview_navigate(handle_t w, libc.cstr url)
+
+#linkid webview_eval
+fn webview_eval(handle_t w, libc.cstr js)
+
+// True when GTK3 and WebKitGTK 4.1 runtime libraries are present.
+pub fn available():bool {
+    return webview_available() == 1
+}
+
+// Open a native window with a WebKit view. Returns null when no display or
+// runtime library is available.
+pub fn create(string title, int w, int h):handle_t {
+    var handle = webview_create(0, null)
+    if handle == null {
+        return null
+    }
+    webview_set_title(handle, title.to_cstr())
+    webview_set_size(handle, w, h, 0)
+    return handle
+}
+
+pub fn set_html(handle_t w, string html) {
+    if w == null { return }
+    webview_set_html(w, html.to_cstr())
+}
+
+pub fn navigate(handle_t w, string url) {
+    if w == null { return }
+    webview_navigate(w, url.to_cstr())
+}
+
+pub fn eval(handle_t w, string js) {
+    if w == null { return }
+    webview_eval(w, js.to_cstr())
+}
+
+pub fn set_title(handle_t w, string title) {
+    if w == null { return }
+    webview_set_title(w, title.to_cstr())
+}
+
+pub fn run(handle_t w) {
+    if w == null { return }
+    webview_run(w)
+}
+
+pub fn terminate(handle_t w) {
+    if w == null { return }
+    webview_terminate(w)
+}
+
+pub fn destroy(handle_t w) {
+    if w == null { return }
+    webview_destroy(w)
+}
+
+// Convenience: open, load HTML, run the GTK loop, then clean up.
+pub fn run_html(string title, string html, int w, int h):bool {
+    var view = create(title, w, h)
+    if view == null {
+        return false
+    }
+    set_html(view, html)
+    run(view)
+    destroy(view)
+    return true
+}

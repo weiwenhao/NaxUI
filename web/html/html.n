@@ -56,6 +56,9 @@ fn box_css(ui.node_t n):string {
     if s.height >= 0 {
         out += 'height:' + px(s.height) + ';'
     }
+    if s.max_height >= 0 {
+        out += 'max-height:' + px(s.max_height) + ';'
+    }
     if s.gap > 0 {
         out += fmt.sprintf('gap:%dpx;', s.gap)
     }
@@ -83,6 +86,9 @@ fn flex_css(ui.node_t n):string {
     } else {
         out += 'flex-shrink:0;'
     }
+    if s.basis >= 0 {
+        out += 'flex-basis:' + px(s.basis) + ';'
+    }
     if s.min_width > 0 {
         out += 'min-width:' + px(s.min_width) + ';'
     }
@@ -101,10 +107,21 @@ fn flex_css(ui.node_t n):string {
     return out
 }
 
+fn grid_css(ui.node_t n):string {
+    var cols = n.style.grid_columns
+    if cols < 1 { cols = 1 }
+    var out = 'display:grid;grid-template-columns:repeat(' + fmt.sprintf('%d', cols) + ',minmax(0,1fr));box-sizing:border-box;'
+    out += box_css(n)
+    return out
+}
+
 fn container_css(ui.node_t n, string direction):string {
     var out = 'display:flex;flex-direction:' + direction + ';box-sizing:border-box;'
     out += box_css(n)
     out += 'align-items:' + align_css(n.style.align) + ';'
+    if n.style.wrap {
+        out += 'flex-wrap:wrap;align-content:flex-start;'
+    }
     return out
 }
 
@@ -118,6 +135,58 @@ fn data_attrs(ui.node_t n, string path):string {
     }
     if n.inputs.len() > 0 {
         out += ' data-input="1"'
+    }
+    if n.style.scroll {
+        out += ' data-scroll="1"'
+        if n.style.scroll_y > 0 {
+            out += ' data-scroll-y="' + fmt.sprintf('%d', n.style.scroll_y) + '"'
+        }
+    }
+    return out
+}
+
+fn a11y_role(ui.node_t n):string {
+    if n.a11y_role.len() > 0 {
+        return n.a11y_role
+    }
+    var kind_role = match n.kind {
+        ui.kind_t.GRID -> 'grid'
+        ui.kind_t.PROGRESS -> 'progressbar'
+        ui.kind_t.DIVIDER -> 'separator'
+        ui.kind_t.BUTTON -> 'button'
+        ui.kind_t.PRIMARY_BUTTON -> 'button'
+        ui.kind_t.INPUT -> 'textbox'
+        ui.kind_t.CHECKBOX -> 'checkbox'
+        ui.kind_t.TEXT -> ''
+        ui.kind_t.COLUMN -> ''
+        ui.kind_t.ROW -> ''
+        ui.kind_t.CARD -> ''
+        ui.kind_t.SPACER -> ''
+    }
+    if kind_role.len() > 0 {
+        return kind_role
+    }
+    if n.a11y_label.len() > 0 || n.a11y_hint.len() > 0 {
+        return 'group'
+    }
+    return ''
+}
+
+fn a11y_attrs(ui.node_t n):string {
+    var out = ''
+    var role = a11y_role(n)
+    if role.len() > 0 {
+        out += ' role="' + escape(role) + '"'
+    }
+    var label = n.a11y_label
+    if label.len() == 0 && n.kind != ui.kind_t.INPUT && n.kind != ui.kind_t.CHECKBOX && n.text.len() > 0 {
+        label = n.text
+    }
+    if label.len() > 0 {
+        out += ' aria-label="' + escape(label) + '"'
+    }
+    if n.a11y_hint.len() > 0 {
+        out += ' aria-description="' + escape(n.a11y_hint) + '"'
     }
     return out
 }
@@ -171,10 +240,10 @@ fn button_css(ui.node_t n):string {
 
 fn render(ui.node_t n, string path):string {
     if n.kind == ui.kind_t.TEXT {
-        return '<div class="nax-text" style="' + text_css(n) + '">' + escape(n.text) + '</div>'
+        return '<div class="nax-text"' + data_attrs(n, path) + a11y_attrs(n) + ' style="' + text_css(n) + '">' + escape(n.text) + '</div>'
     }
     if n.kind == ui.kind_t.BUTTON || n.kind == ui.kind_t.PRIMARY_BUTTON {
-        var attrs = data_attrs(n, path)
+        var attrs = data_attrs(n, path) + a11y_attrs(n)
         if n.disabled {
             attrs += ' disabled'
         }
@@ -184,10 +253,16 @@ fn render(ui.node_t n, string path):string {
         return '<button type="button" class="nax-button"' + attrs + ' style="' + button_css(n) + '">' + escape(n.text) + '</button>'
     }
     if n.kind == ui.kind_t.INPUT {
-        var attrs = data_attrs(n, path)
+        var attrs = data_attrs(n, path) + ' role="textbox"'
         var label = n.placeholder
         if label.len() == 0 { label = 'text input' }
+        if n.a11y_label.len() > 0 {
+            label = n.a11y_label
+        }
         attrs += ' aria-label="' + escape(label) + '" autocomplete="off"'
+        if n.a11y_hint.len() > 0 {
+            attrs += ' aria-description="' + escape(n.a11y_hint) + '"'
+        }
         var s = n.style
         var style = 'box-sizing:border-box;font-family:inherit;font-size:' + px(s.font_size)
         style += ';padding:' + px(s.padding) + ';border-radius:' + px(s.radius) + ';'
@@ -211,13 +286,15 @@ fn render(ui.node_t n, string path):string {
         style += 'padding:' + px(n.style.padding) + ';cursor:pointer;'
         style += flex_css(n)
         var input_style = 'accent-color:' + color_css(ui.primary_color()) + ';'
-        return '<label class="nax-checkbox" style="' + style + '"><input type="checkbox"' + attrs + checked + ' aria-label="' + escape(n.text) + '" style="' + input_style + '"><span>' + escape(n.text) + '</span></label>'
+        var check_label = n.text
+        if n.a11y_label.len() > 0 { check_label = n.a11y_label }
+        return '<label class="nax-checkbox"' + a11y_attrs(n) + ' style="' + style + '"><input type="checkbox"' + attrs + checked + ' aria-label="' + escape(check_label) + '" style="' + input_style + '"><span>' + escape(n.text) + '</span></label>'
     }
     if n.kind == ui.kind_t.DIVIDER {
-        return '<div class="nax-divider" role="separator" style="height:1px;width:100%;background:' + color_css(ui.line_color()) + ';"></div>'
+        return '<div class="nax-divider"' + a11y_attrs(n) + ' style="height:1px;width:100%;background:' + color_css(ui.line_color()) + ';"></div>'
     }
     if n.kind == ui.kind_t.SPACER {
-        return '<div class="nax-spacer" style="height:' + px(n.style.height) + ';"></div>'
+        return '<div class="nax-spacer" aria-hidden="true" style="height:' + px(n.style.height) + ';"></div>'
     }
     if n.kind == ui.kind_t.PROGRESS {
         var pct = n.value
@@ -226,18 +303,34 @@ fn render(ui.node_t n, string path):string {
         var track = 'height:' + px(n.style.height) + ';width:100%;background:' + color_css(n.style.bg) + ';'
         track += 'border-radius:' + px(n.style.radius) + ';overflow:hidden;'
         var fill = 'height:100%;width:' + fmt.sprintf('%d%%', pct) + ';background:' + color_css(n.style.fg) + ';'
-        return '<div class="nax-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + fmt.sprintf('%d', pct) + '" style="' + track + '"><div class="nax-progress-fill" style="' + fill + '"></div></div>'
+        var progress_label = n.a11y_label
+        var extra = ''
+        if progress_label.len() > 0 {
+            extra = ' aria-label="' + escape(progress_label) + '"'
+        }
+        if n.a11y_hint.len() > 0 {
+            extra += ' aria-description="' + escape(n.a11y_hint) + '"'
+        }
+        return '<div class="nax-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + fmt.sprintf('%d', pct) + '"' + extra + ' style="' + track + '"><div class="nax-progress-fill" style="' + fill + '"></div></div>'
     }
 
     var direction = 'column'
     if n.kind == ui.kind_t.ROW {
         direction = 'row'
     }
-    var extra = ''
+    var extra = data_attrs(n, path) + a11y_attrs(n)
     if n.key.len() > 0 {
-        extra = ' data-key="' + escape(n.key) + '" aria-label="' + escape(n.key) + '"'
+        extra += ' data-key="' + escape(n.key) + '"'
     }
-    var out = '<div class="nax-' + direction + '"' + extra + ' style="' + container_css(n, direction) + '">'
+    var out = ''
+    if n.kind == ui.kind_t.GRID {
+        out = '<div class="nax-grid"' + extra + ' style="' + grid_css(n) + '">'
+    } else {
+        out = '<div class="nax-' + direction + '"' + extra + ' style="' + container_css(n, direction) + '">'
+    }
+    if n.style.scroll {
+        out = out.replace(' style="', ' style="overflow:auto;')
+    }
     var idx = 0
     for child in n.children {
         out += render(child, path + '.' + fmt.sprintf('%d', idx))
@@ -272,17 +365,30 @@ async function send(path,kind,value){
 const active=document.activeElement;
 const focusPath=(active&&active.getAttribute)?active.getAttribute("data-path"):"";
 const caret=(active&&active.matches&&active.matches("[data-input]"))?active.selectionStart:null;
+const caretEnd=(active&&active.matches&&active.matches("[data-input]"))?active.selectionEnd:null;
+const scrolls={};
+document.querySelectorAll("[data-scroll]").forEach(function(el){scrolls[el.getAttribute("data-path")]=el.scrollTop;});
 const my=++seq;
 const body="path="+encodeURIComponent(path)+"&event="+kind+"&value="+encodeURIComponent(value||"");
 const res=await fetch("/event",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:body});
 if(my!==seq||!res.ok){return;}
 const root=document.getElementById("naxui-root");
 if(root){root.outerHTML=await res.text();}
+document.querySelectorAll("[data-scroll]").forEach(function(el){
+const p=el.getAttribute("data-path");
+const y=el.getAttribute("data-scroll-y");
+if(y!==null){el.scrollTop=parseInt(y,10)||0;}
+else if(scrolls[p]!==undefined){el.scrollTop=scrolls[p];}
+});
 if(focusPath){
 const el=document.querySelector('[data-path="'+focusPath+'"]');
 if(el){
 el.focus();
-if(caret!==null&&el.setSelectionRange){const pos=Math.min(caret,el.value.length);el.setSelectionRange(pos,pos);}
+if(caret!==null&&el.setSelectionRange){
+const start=Math.min(caret,el.value.length);
+const end=Math.min(caretEnd===null?start:caretEnd,el.value.length);
+el.setSelectionRange(start,end);
+}
 }
 }
 }

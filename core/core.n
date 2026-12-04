@@ -98,18 +98,23 @@ pub type style_t = struct {
     int gap
     int width
     int height
+    int basis
     int grow
     int shrink
     int min_width
     int min_height
     int max_width
     int max_height
+    int grid_columns
+    int scroll_y
     int font_size
     int radius
     int border_width
     bool bold
     bool fill_width
     bool stretch
+    bool wrap
+    bool scroll
     align_t align
     color_t bg
     color_t fg
@@ -122,18 +127,23 @@ fn base_style():style_t {
         gap: 0,
         width: -1,
         height: -1,
+        basis: -1,
         grow: 0,
         shrink: 0,
         min_width: 0,
         min_height: 0,
         max_width: -1,
         max_height: -1,
+        grid_columns: 0,
+        scroll_y: 0,
         font_size: 16,
         radius: 0,
         border_width: 0,
         bold: false,
         fill_width: false,
         stretch: false,
+        wrap: false,
+        scroll: false,
         align: align_t.START,
         bg: rgba(0, 0, 0, 0),
         fg: ink(),
@@ -152,6 +162,7 @@ pub type kind_t = enum {
     COLUMN,
     ROW,
     CARD,
+    GRID,
     INPUT,
     CHECKBOX,
     DIVIDER,
@@ -164,6 +175,9 @@ pub type node_t = struct {
     string text
     string placeholder
     string key
+    string a11y_role
+    string a11y_label
+    string a11y_hint
     int value
     bool checked
     bool disabled
@@ -172,6 +186,7 @@ pub type node_t = struct {
     vec<fn()> clicks
     vec<fn(string)> inputs
     vec<fn(bool)> changes
+    vec<fn(int)> scrolls
 }
 
 fn new_node(kind_t kind):node_t {
@@ -180,6 +195,9 @@ fn new_node(kind_t kind):node_t {
         text: '',
         placeholder: '',
         key: '',
+        a11y_role: '',
+        a11y_label: '',
+        a11y_hint: '',
         value: 0,
         checked: false,
         disabled: false,
@@ -187,6 +205,7 @@ fn new_node(kind_t kind):node_t {
         clicks: vec<fn()>.cap_of(0),
         inputs: vec<fn(string)>.cap_of(0),
         changes: vec<fn(bool)>.cap_of(0),
+        scrolls: vec<fn(int)>.cap_of(0),
     }
 }
 
@@ -198,6 +217,15 @@ pub fn column():node_t {
 
 pub fn row():node_t {
     return new_node(kind_t.ROW)
+}
+
+pub fn grid(int columns):node_t {
+    var n = new_node(kind_t.GRID)
+    n.style.grid_columns = columns
+    if n.style.grid_columns < 1 {
+        n.style.grid_columns = 2
+    }
+    return n
 }
 
 pub fn card():node_t {
@@ -338,6 +366,11 @@ pub fn node_t.size(self, int w, int h):node_t {
     return self
 }
 
+pub fn node_t.basis(self, int v):node_t {
+    self.style.basis = v
+    return self
+}
+
 pub fn node_t.grow(self, int n):node_t {
     self.style.grow = n
     return self
@@ -370,6 +403,26 @@ pub fn node_t.max_h(self, int v):node_t {
 
 pub fn node_t.stretch(self):node_t {
     self.style.stretch = true
+    return self
+}
+
+pub fn node_t.wrap(self):node_t {
+    self.style.wrap = true
+    return self
+}
+
+pub fn node_t.cols(self, int columns):node_t {
+    self.style.grid_columns = columns
+    return self
+}
+
+pub fn node_t.scroll(self):node_t {
+    self.style.scroll = true
+    return self
+}
+
+pub fn node_t.scroll_to(self, int y):node_t {
+    self.style.scroll_y = y
     return self
 }
 
@@ -439,6 +492,21 @@ pub fn node_t.named(self, string k):node_t {
     return self
 }
 
+pub fn node_t.role(self, string r):node_t {
+    self.a11y_role = r
+    return self
+}
+
+pub fn node_t.label(self, string s):node_t {
+    self.a11y_label = s
+    return self
+}
+
+pub fn node_t.hint(self, string s):node_t {
+    self.a11y_hint = s
+    return self
+}
+
 pub fn node_t.progress(self, int percent):node_t {
     self.value = percent
     return self
@@ -474,6 +542,13 @@ pub fn node_t.on_change(self, fn(bool) f):node_t {
     var fs = self.changes
     fs.push(f)
     self.changes = fs
+    return self
+}
+
+pub fn node_t.on_scroll(self, fn(int) f):node_t {
+    var fs = self.scrolls
+    fs.push(f)
+    self.scrolls = fs
     return self
 }
 
@@ -537,10 +612,16 @@ pub type change_ev_t = struct {
     bool checked
 }
 
+pub type scroll_ev_t = struct {
+    string path
+    int delta
+}
+
 pub type event_t = union {
     click_ev_t click
     input_ev_t input
     change_ev_t change
+    scroll_ev_t scroll
 }
 
 pub fn event_path(event_t ev):string {
@@ -548,6 +629,7 @@ pub fn event_path(event_t ev):string {
         is event_t.click c -> c.path
         is event_t.input i -> i.path
         is event_t.change c -> c.path
+        is event_t.scroll s -> s.path
     }
 }
 
@@ -573,6 +655,10 @@ fn parse_int(string s):int {
     return v
 }
 
+pub fn int_value(string s):int {
+    return parse_int(s)
+}
+
 fn node_t.text_at(self, [int] path, int depth):string {
     if depth >= path.len() {
         return self.text
@@ -584,12 +670,31 @@ fn node_t.text_at(self, [int] path, int depth):string {
     return ''
 }
 
+fn node_t.style_at(self, [int] path, int depth):style_t {
+    if depth >= path.len() {
+        return self.style
+    }
+    var idx = path[depth]
+    if idx >= 0 && idx < self.children.len() {
+        return self.children[idx].style_at(path, depth + 1)
+    }
+    return base_style()
+}
+
 pub fn node_text_at(node_t root, string path):string {
     var parts = parse_path(path)
     if parts.len() > 0 && parts[0] == 0 {
         return root.text_at(parts, 1)
     }
     return ''
+}
+
+pub fn style_at(node_t root, string path):style_t {
+    var parts = parse_path(path)
+    if parts.len() > 0 && parts[0] == 0 {
+        return root.style_at(parts, 1)
+    }
+    return base_style()
 }
 
 fn node_t.fire(self, event_t ev) {
@@ -608,6 +713,11 @@ fn node_t.fire(self, event_t ev) {
         is event_t.change c -> {
             for f in self.changes {
                 f(c.checked)
+            }
+        }
+        is event_t.scroll s -> {
+            for f in self.scrolls {
+                f(s.delta)
             }
         }
     }
@@ -670,6 +780,137 @@ pub fn input_event(string path, string value):event_t {
 
 pub fn change(string path, bool checked):event_t {
     return event_t.change(change_ev_t{path: path, checked: checked})
+}
+
+pub fn scroll(string path, int delta):event_t {
+    return event_t.scroll(scroll_ev_t{path: path, delta: delta})
+}
+
+// ---------------------------------------------------------------------------
+// Accessibility model
+// ---------------------------------------------------------------------------
+
+pub type a11y_node_t = struct {
+    string path
+    string role
+    string label
+    string hint
+    bool actionable
+    [a11y_node_t] children
+}
+
+fn kind_role(kind_t kind):string {
+    return match kind {
+        kind_t.TEXT -> 'text'
+        kind_t.BUTTON -> 'button'
+        kind_t.PRIMARY_BUTTON -> 'button'
+        kind_t.COLUMN -> 'group'
+        kind_t.ROW -> 'group'
+        kind_t.CARD -> 'group'
+        kind_t.GRID -> 'grid'
+        kind_t.INPUT -> 'textbox'
+        kind_t.CHECKBOX -> 'checkbox'
+        kind_t.DIVIDER -> 'separator'
+        kind_t.SPACER -> 'presentation'
+        kind_t.PROGRESS -> 'progressbar'
+    }
+}
+
+pub fn default_role(node_t n):string {
+    if n.a11y_role.len() > 0 {
+        return n.a11y_role
+    }
+    return kind_role(n.kind)
+}
+
+pub fn default_label(node_t n):string {
+    if n.a11y_label.len() > 0 {
+        return n.a11y_label
+    }
+    if n.text.len() > 0 {
+        return n.text
+    }
+    if n.placeholder.len() > 0 {
+        return n.placeholder
+    }
+    if n.key.len() > 0 {
+        return n.key
+    }
+    return default_role(n)
+}
+
+fn node_t.a11y_build(self, string path):a11y_node_t {
+    var out = a11y_node_t{
+        path: path,
+        role: default_role(self),
+        label: default_label(self),
+        hint: self.a11y_hint,
+        actionable: self.clicks.len() > 0 || self.changes.len() > 0 || self.inputs.len() > 0 || self.kind == kind_t.INPUT,
+        children: [],
+    }
+    var kids = vec<a11y_node_t>.cap_of(self.children.len())
+    var idx = 0
+    for c in self.children {
+        kids.push(c.a11y_build(path + '.' + fmt.sprintf('%d', idx)))
+        idx += 1
+    }
+    out.children = kids
+    return out
+}
+
+pub fn a11y_tree(node_t root):a11y_node_t {
+    return root.a11y_build('0')
+}
+
+fn json_quote(string s):string {
+    var out = '"'
+    var i = 0
+    for i < s.len() {
+        var ch = s[i]
+        if ch == 34 {
+            out += '\\"'
+        } else if ch == 92 {
+            out += '\\\\'
+        } else if ch == 10 {
+            out += '\\n'
+        } else if ch == 13 {
+            out += '\\r'
+        } else if ch == 9 {
+            out += '\\t'
+        } else {
+            out += s.slice(i, i + 1)
+        }
+        i += 1
+    }
+    return out + '"'
+}
+
+fn a11y_node_t.to_json(self):string {
+    var out = '{"path":' + json_quote(self.path)
+    out += ',"role":' + json_quote(self.role)
+    out += ',"label":' + json_quote(self.label)
+    if self.hint.len() > 0 {
+        out += ',"hint":' + json_quote(self.hint)
+    }
+    out += ',"actionable":'
+    if self.actionable {
+        out += 'true'
+    } else {
+        out += 'false'
+    }
+    out += ',"children":['
+    var idx = 0
+    for c in self.children {
+        if idx > 0 { out += ',' }
+        out += c.to_json()
+        idx += 1
+    }
+    out += ']}'
+    return out
+}
+
+pub fn a11y_json(node_t root):string {
+    return a11y_tree(root).to_json()
 }
 
 // ---------------------------------------------------------------------------
@@ -772,6 +1013,98 @@ pub fn drop_last_char(string s):string {
     return s.slice(0, last_start)
 }
 
+fn utf8_next_index(string s, int at):int {
+    if at >= s.len() { return s.len() }
+    if at < 0 { return 0 }
+    var b = s[at] as int
+    if b < 128 { return at + 1 }
+    if b < 224 { return at + 2 }
+    if b < 240 { return at + 3 }
+    return at + 4
+}
+
+fn utf8_prev_index(string s, int at):int {
+    if at <= 0 { return 0 }
+    if at > s.len() { at = s.len() }
+    var i = at - 1
+    var guard = 0
+    for i > 0 && guard < 3 {
+        var b = s[i] as int
+        if b >= 128 && b < 192 {
+            i -= 1
+            guard += 1
+        } else {
+            break
+        }
+    }
+    return i
+}
+
+pub fn next_char(string s, int at):int {
+    return utf8_next_index(s, at)
+}
+
+pub fn prev_char(string s, int at):int {
+    return utf8_prev_index(s, at)
+}
+
+pub fn char_count(string s):int {
+    var n = 0
+    var i = 0
+    for i < s.len() {
+        i = utf8_next_index(s, i)
+        n += 1
+    }
+    return n
+}
+
+pub fn slice_range(string s, int start, int end):string {
+    if start < 0 { start = 0 }
+    if end > s.len() { end = s.len() }
+    if end < start { end = start }
+    return s.slice(start, end)
+}
+
+pub fn insert_at(string s, int at, string value):string {
+    if at < 0 { at = 0 }
+    if at > s.len() { at = s.len() }
+    return s.slice(0, at) + value + s.slice(at, s.len())
+}
+
+pub fn remove_range(string s, int start, int end):string {
+    if start < 0 { start = 0 }
+    if end > s.len() { end = s.len() }
+    if end < start { end = start }
+    return s.slice(0, start) + s.slice(end, s.len())
+}
+
+// Approximate caret placement for mouse clicks. Returns a byte offset on a
+// UTF-8 boundary, which is what Native selection and input events consume.
+pub fn caret_for_x(string s, int px, int font_size):int {
+    if px <= 0 { return 0 }
+    var i = 0
+    for i < s.len() {
+        var next = utf8_next_index(s, i)
+        var w = text_width(s.slice(0, next), font_size)
+        if px < w {
+            var prev_w = text_width(s.slice(0, i), font_size)
+            if px - prev_w < w - px {
+                return i
+            }
+            return next
+        }
+        i = next
+    }
+    return s.len()
+}
+
+pub fn x_for_caret(string s, int caret, int font_size):int {
+    var at = caret
+    if at < 0 { at = 0 }
+    if at > s.len() { at = s.len() }
+    return text_width(s.slice(0, at), font_size)
+}
+
 // ---------------------------------------------------------------------------
 // Simple tree inspection / headless rendering
 // ---------------------------------------------------------------------------
@@ -792,6 +1125,7 @@ fn kind_name(kind_t k):string {
         kind_t.COLUMN -> 'column'
         kind_t.ROW -> 'row'
         kind_t.CARD -> 'card'
+        kind_t.GRID -> 'grid'
         kind_t.INPUT -> 'input'
         kind_t.CHECKBOX -> 'checkbox'
         kind_t.DIVIDER -> 'divider'

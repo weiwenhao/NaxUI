@@ -117,6 +117,12 @@ fn fake_canvas_t.text(&self, int x, int y, string s, int size, bool bold, ui.col
     self.last_text = s
 }
 
+fn fake_canvas_t.push_clip(&self, int x, int y, int w, int h) {
+}
+
+fn fake_canvas_t.pop_clip(&self) {
+}
+
 test 'paint through canvas interface' {
     var root = ui.card().with_children([
         ui.heading('NaxUI'),
@@ -284,6 +290,191 @@ test 'html emits flex constraints' {
     testing.assert(out.contains('flex-grow:1'))
     testing.assert(out.contains('min-width:80px'))
     testing.assert(out.contains('align-self:stretch'))
+}
+
+test 'basis sets column main size' {
+    var root = ui.column().pad(10).gap(10).with_children([
+        ui.text('a').basis(40),
+        ui.text('b').basis(60),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[0].h == 40)
+    testing.assert(b.children[1].h == 60)
+    testing.assert(b.children[1].y == 60)
+}
+
+test 'basis sets row main size' {
+    var root = ui.row().pad(10).gap(5).w(300).with_children([
+        ui.text('a').basis(80),
+        ui.text('b').basis(120),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[0].w == 80)
+    testing.assert(b.children[1].w == 120)
+    testing.assert(b.children[1].x == 95)
+}
+
+test 'row text children keep intrinsic height' {
+    var root = ui.row().w(600).gap(8).with_children([
+        ui.text('signal<T>').font(12).pad(6),
+        ui.text('union event_t').font(12).pad(6),
+    ])
+    var b = ui.layout(root, 0, 0, 600)
+    testing.assert(b.children[0].h == 28)
+    testing.assert(b.children[1].h == 28)
+}
+
+test 'row wrap starts a second line' {
+    var root = ui.row().w(200).gap(10).wrap().with_children([
+        ui.button('a').w(80),
+        ui.button('b').w(80),
+        ui.button('c').w(80),
+        ui.button('d').w(80),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[1].y == b.children[0].y)
+    testing.assert(b.children[2].y > b.children[0].y)
+    testing.assert(b.children[2].x == 0)
+    testing.assert(b.children[3].y == b.children[2].y)
+}
+
+test 'grid places cells by column and row' {
+    var root = ui.grid(2).pad(10).gap(10).w(300).with_children([
+        ui.button('a').w(80),
+        ui.button('b').w(80),
+        ui.button('c').w(80),
+        ui.button('d').w(80),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[1].x > b.children[0].x)
+    testing.assert(b.children[2].y > b.children[0].y)
+    testing.assert(b.children[2].x == b.children[0].x)
+    testing.assert(b.children[3].y == b.children[2].y)
+    testing.assert(ui.inspect(root).contains('grid'))
+}
+
+test 'scroll offset shifts column children' {
+    var root = ui.column().w(200).h(100).scroll().scroll_to(30).with_children([
+        ui.button('a').h(40),
+        ui.button('b').h(40),
+        ui.button('c').h(40),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[0].y == -30)
+    testing.assert(b.children[1].y == 10)
+    testing.assert(b.children[2].y == 50)
+}
+
+test 'scroll hit testing clips outside children' {
+    var root = ui.column().w(200).h(100).scroll().with_children([
+        ui.button('a').h(40).on_click(fn() {}),
+        ui.button('b').h(40).on_click(fn() {}),
+        ui.button('c').h(40).on_click(fn() {}),
+        ui.button('d').h(40).on_click(fn() {}),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    var hits = ui.hit_test(root, b)
+    testing.assert(hits.len() == 4)
+    testing.assert(ui.scroll_at(hits, 10, 90) == '0')
+    testing.assert(ui.scroll_at(hits, 10, 150) == '')
+}
+
+test 'scroll event reaches the container' {
+    var got = ui.signal<int>(0)
+    var root = ui.column().scroll().on_scroll(fn(int delta) {
+        got.set(delta)
+    })
+    ui.dispatch(root, ui.scroll('0', 40))
+    testing.assert(got.get() == 40)
+}
+
+test 'utf8 editing helpers stay on boundaries' {
+    testing.assert(ui.next_char('你好', 0) == 3)
+    testing.assert(ui.prev_char('你好', 6) == 3)
+    testing.assert(ui.char_count('你a好') == 3)
+    testing.assert(ui.slice_range('你好', 3, 6) == '好')
+    testing.assert(ui.insert_at('ab', 1, '你') == 'a你b')
+    testing.assert(ui.remove_range('a你b', 1, 4) == 'ab')
+}
+
+test 'caret snapping uses utf8 boundaries' {
+    testing.assert(ui.caret_for_x('ab', 0, 16) == 0)
+    testing.assert(ui.caret_for_x('ab', 999, 16) == 2)
+    testing.assert(ui.caret_for_x('你好', 999, 16) == 6)
+    testing.assert(ui.x_for_caret('ab', 0, 16) == 0)
+    testing.assert(ui.x_for_caret('ab', 2, 16) == ui.text_width('ab', 16))
+}
+
+test 'accessibility tree exposes roles and hints' {
+    var root = ui.grid(2).role('list').label('卡片').hint('可滚动').with_children([
+        ui.button('打开').on_click(fn() {}),
+        ui.input('名字').hint('支持中文输入'),
+    ])
+    var tree = ui.a11y_tree(root)
+    testing.assert(tree.role == 'list')
+    testing.assert(tree.label == '卡片')
+    testing.assert(tree.hint == '可滚动')
+    testing.assert(tree.children[0].role == 'button')
+    testing.assert(tree.children[0].actionable == true)
+    testing.assert(tree.children[1].role == 'textbox')
+    var json = ui.a11y_json(root)
+    testing.assert(json.contains('"role":"list"'))
+    testing.assert(json.contains('"actionable":true'))
+    testing.assert(json.contains('"hint":"支持中文输入"'))
+}
+
+test 'html emits advanced layout css' {
+    var root = ui.column().with_children([
+        ui.grid(2).with_children([
+            ui.button('a'),
+            ui.button('b'),
+        ]),
+        ui.row().wrap().with_children([
+            ui.text('x').basis(120),
+        ]),
+        ui.column().scroll().scroll_to(30).with_children([
+            ui.text('body'),
+        ]),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('display:grid'))
+    testing.assert(out.contains('grid-template-columns:repeat(2,minmax(0,1fr))'))
+    testing.assert(out.contains('flex-wrap:wrap'))
+    testing.assert(out.contains('flex-basis:120px'))
+    testing.assert(out.contains('data-scroll="1"'))
+    testing.assert(out.contains('data-scroll-y="30"'))
+    testing.assert(out.contains('overflow:auto'))
+}
+
+test 'html exposes aria role and description' {
+    var root = ui.column().with_children([
+        ui.input('名字').label('姓名').hint('请输入中文'),
+        ui.button('打开').label('打开详情'),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('role="textbox"'))
+    testing.assert(out.contains('aria-label="姓名"'))
+    testing.assert(out.contains('aria-description="请输入中文"'))
+    testing.assert(out.contains('aria-label="打开详情"'))
+}
+
+test 'html restores selection on live input' {
+    var root = ui.column().with_children([
+        ui.input('name').on_input(fn(string value) {}),
+    ])
+    var full = html.page('Form', root)
+    testing.assert(full.contains('selectionEnd'))
+    testing.assert(full.contains('data-scroll-y'))
+}
+
+test 'style lookup and int parsing' {
+    var root = ui.column().with_children([
+        ui.text('a').basis(44).role('status'),
+    ])
+    var s = ui.style_at(root, '0.0')
+    testing.assert(s.basis == 44)
+    testing.assert(ui.int_value('360') == 360)
+    testing.assert(ui.default_role(root) == 'group')
 }
 
 fn main() {

@@ -1,6 +1,5 @@
 mod showcase
 
-import fmt
 import naxui.core as ui
 import naxui.headless as headless
 import naxui.native as native
@@ -25,6 +24,29 @@ fn view():ui.node_t {
             ui.text('进度 72%').font(13).fg(ui.muted()),
             ui.progress(72),
         ]),
+        ui.card().gap(10).role('group').label('高级布局').hint('grid / wrap / scroll').with_children([
+            ui.text('高级布局').bold().font(18),
+            ui.grid(2).gap(10).with_children([
+                ui.primary_button('Grid A').on_click(fn() {}),
+                ui.button('Grid B').on_click(fn() {}),
+                ui.button('Grid C').on_click(fn() {}),
+                ui.button('Grid D').on_click(fn() {}),
+            ]),
+            ui.row().gap(8).wrap().with_children([
+                ui.text('basis').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6).basis(70),
+                ui.text('wrap').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6).basis(70),
+                ui.text('grid').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6).basis(70),
+                ui.text('scroll').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6).basis(80),
+                ui.text('clip').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6).basis(70),
+            ]),
+            ui.column().h(96).gap(6).scroll().on_scroll(fn(int delta) {}).with_children([
+                ui.muted_text('可滚动行 1：滚轮向上/向下会触发 on_scroll。'),
+                ui.muted_text('可滚动行 2：容器外的内容被命中测试裁剪。'),
+                ui.muted_text('可滚动行 3：Native 绘制时使用 canvas clip。'),
+                ui.muted_text('可滚动行 4：Web 端保存 scrollTop。'),
+                ui.muted_text('可滚动行 5：scroll_to 设置初始偏移。'),
+            ]),
+        ]),
         ui.card().gap(8).with_children([
             ui.text('为什么是值语义？').bold().font(18),
             ui.muted_text('node_t 是普通 struct，修饰符返回新的 node_t；children 是 [node_t]。没有虚 DOM，也不需要生命周期标注。'),
@@ -41,7 +63,7 @@ fn view():ui.node_t {
 fn main() {
     var root = view()
     println(headless.tree(root))
-    var ok = native.snapshot(root, 680, 820, './naxui-showcase.png')
+    var ok = native.snapshot(root, 680, 1040, './naxui-showcase.png')
     if ok {
         println('[NaxUI] wrote ./naxui-showcase.png')
     }

@@ -50,6 +50,8 @@ pub fn serve(fn():ui.node_t view, int port, string title):void! {
             ui.dispatch(root, ui.input_event(path, value))
         } else if kind == 'change' {
             ui.dispatch(root, ui.change(path, value == '1'))
+        } else if kind == 'scroll' {
+            ui.dispatch(root, ui.scroll(path, ui.int_value(value)))
         }
         content_html(res, html.render_root(view()))
     })

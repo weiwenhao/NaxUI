@@ -1,6 +1,6 @@
 # NaxUI 设计札记
 
-这份文档记录 0.2 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
+这份文档记录 0.2 / 0.2.1 版本为什么这样切分，以及哪些地方是刻意留下的扩展点。
 
 ## 1. 先让节点树成为 Nax 的值
 
@@ -33,7 +33,7 @@ NSGo 的“组件只运行一次、signal 只更新读取它的部分”适合�
 - 大树会重复布局/绘制；
 - 输入焦点、光标、动画需要额外的身份保持（例如 `node_t.key` 和路径）。
 
-NaxUI 0.2 已经用稳定下标路径保持交互身份：Web 在根片段替换后按 `data-path` 恢复输入焦点和 `selectionStart`，Native 用焦点路径在 `box_t` 树中画焦点框，并把按键转换成同一套 `input_event`。还没有做的是局部 diff、动画状态保持和按路径的增量更新；`signal_t<T>` 的 subscriber 列表留作这些工作的插入点。
+NaxUI 0.2.1 已经用稳定下标路径保持交互身份：Web 在根片段替换后按 `data-path` 恢复输入焦点、光标和选区，Native 用焦点路径在 `box_t` 树中画焦点框，并把按键/IME/鼠标转换成同一套 `input_event`。还没有做的是局部 diff、动画状态保持和按路径的增量更新；`signal_t<T>` 的 subscriber 列表留作这些工作的插入点。
 
 ## 3. 事件是 union，不是字符串 switch
 
@@ -44,10 +44,11 @@ type event_t = union {
     click_ev_t click
     input_ev_t input
     change_ev_t change
+    scroll_ev_t scroll
 }
 ```
 
-这比 `{type: string, payload: any}` 更贴近 Nax：编译器能检查分支，新增事件类型时 `match` 会强制更新。Web 把表单字符串解析成 `event_t`，Native 把 X11 事件转换成同一套 `event_t`，headless 直接构造它。
+这比 `{type: string, payload: any}` 更贴近 Nax：编译器能检查分支，新增事件类型时 `match` 会强制更新。Web 把表单字符串解析成 `event_t`，Native 把 X11 键盘/滚轮事件转换成同一套 `event_t`，headless 直接构造它。`scroll_ev_t` 带像素增量，供滚动容器更新 `scroll_y`。
 
 ## 4. canvas_t 是后端的唯一契约
 
@@ -60,33 +61,38 @@ type canvas_t = interface {
     fn stroke(...)
     fn line(...)
     fn text(...)
+    fn push_clip(...)
+    fn pop_clip()
 }
 ```
 
-五个原语足够画出 0.2 的所有组件。`native.surface_t` 把它们转发给 C shim，测试里的 `fake_canvas_t` 只计数。未来加 GPU/SVG/终端后端，不需要改 `core.paint`。
+七个原语足够画出 0.2.1 的所有组件，`push_clip`/`pop_clip` 让滚动视口裁剪不泄漏到后端实现里。`native.surface_t`、`gpu.surface_t` 把它们转发给各自的 C shim，测试里的 `fake_canvas_t` 只计数。未来加 SVG/终端后端，不需要改 `core.paint`。
 
 ## 5. 布局为什么先实现 flex 子集
 
-0.1 的 column/row 只解决“能验证”的场景：卡片、按钮行、表单、列表。0.2 参考 MyGo 的布局能力，补上了最常用的 flex 子集：主轴 `grow`/`shrink`、尺寸 `min_*`/`max_*`、交叉轴 `fill`/`stretch`。
+0.1 的 column/row 只解决“能验证”的场景：卡片、按钮行、表单、列表。0.2 参考 MyGo 的布局能力，补上了最常用的 flex 子集：主轴 `grow`/`shrink`/`basis`、尺寸 `min_*`/`max_*`、交叉轴 `fill`/`stretch`；0.2.1 再补 row wrap、grid 和滚动容器。
 
 实现仍然是确定性的两阶段布局：
 
 1. `measure` 计算自然尺寸，并按 min/max 夹紧；
-2. `arrange` 先累加主轴基础尺寸和 `gap`；有剩余空间时按 `grow` 权重分配并尊重 `max`，空间不足时按 `shrink` 权重收缩但不低于 `min`；
-3. 交叉轴按 `align_t` 定位，`fill`/`stretch` 撑满父内容。
+2. `arrange` 先累加主轴基础尺寸和 `gap`；基础尺寸优先使用 `basis`（未设置时用自然尺寸），有剩余空间时按 `grow` 权重分配并尊重 `max`，空间不足时按 `shrink` 权重收缩但不低于 `min`；
+3. row wrap 按父内容宽度分行；grid 按固定列数计算单元矩形；交叉轴按 `align_t` 定位，`fill`/`stretch` 撑满父内容；
+4. 滚动容器对子节点应用 `-scroll_y`，paint 与 hit-test 都使用同一裁剪矩形，避免滚出视口的节点仍能点中。
 
-Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`min-*`/`max-*`/`align-self`，让两个后端的意图保持一致。文本换行按 UTF-8 字符做贪心切分，CJK 不会因为按字节切而出现乱码。
+Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`flex-basis`/`min-*`/`max-*`/`align-self`/`flex-wrap`/`grid-template-columns`，让两个后端的意图保持一致。文本换行按 UTF-8 字符做贪心切分，CJK 不会因为按字节切而出现乱码。
 
-仍未实现 `flex-basis`、wrap、grid、滚动容器和虚拟列表；这些需要更完整的约束传播和滚动状态，但不要求推翻节点 API。
+仍未实现虚拟列表、嵌套滚动和完整 CSS flex/grid 语义；这些需要更完整的约束传播和滚动状态，但不要求推翻节点 API。
 
-## 6. Native 为什么用 X11 + Cairo，而不是 WebView/GPU
+## 6. Native 为什么用 X11 + Cairo，并单独提供 GPU 后端
 
 - 目标环境已有 X11/Cairo，依赖最小；
 - Cairo 能直接输出 PNG，方便无头验证；
-- X11 事件循环简单，足以证明点击、复选框、重绘链路；
+- X11 事件循环简单，足以证明点击、复选框、IME、重绘链路；
 - C shim 保持了 Nax 的 C FFI 能力边界，不把平台细节泄进 `core`。
 
-这不是最终形态。真正的跨平台桌面后端需要 macOS/Windows 窗口层、字体度量、输入法、无障碍和 GPU；`canvas_t` 和 `surface_t` 是这些工作的插入点。
+0.2.1 用 XIM/Xutf8LookupString 接收输入法提交的 UTF-8，编辑循环支持选区、Home/End/Delete、鼠标定位和滚轮；role/label/hint 会生成语义树 JSON 并发布到 `_NAXUI_A11Y`。GPU 后端走独立的 `gpu/shim.c`：EGL/GLES2 负责矩形/线段批处理，Cairo 负责文字合成，缺少 EGL 时回退 Cairo。它复用同一套 `canvas_t`，因此窗口层和核心布局不需要知道 GPU 细节。
+
+这不是最终形态。真正的跨平台桌面后端还需要 macOS/Windows 窗口层、字体度量、IME preedit 叠加层、AT-SPI 屏幕阅读器和更完整的 GPU 管线；`canvas_t` 和 `surface_t` 是这些工作的插入点。
 
 ## 7. Web 为什么先做服务端 HTML
 
@@ -98,22 +104,28 @@ Web 端把同一组约束翻译成内联 `flex-grow`/`flex-shrink`/`min-*`/`max-
 - 替换后按 `data-path` 恢复焦点，并把 `selectionStart` 写回新输入框；
 - `std/http` 和 `std/net.url` 都是 Nax 标准库，没有额外依赖。
 
-这同时为 `nature-webview` 准备了协议：HTML 序列化和事件路径已经确定，接入 WebView 时只需替换传输层（HTTP POST → `postMessage`）。
+0.2.1 已把 WebView 适配器放回本仓库（`webview/shim.c` + `webview/webview.n`）：Linux 下用 `dlopen` 加载 GTK3/WebKitGTK 4.1，`run_html` 直接注入 `web.html` 的序列化结果，避免 HTTP 往返；导航和单向 `eval` 已打通。下一步是把页面 `postMessage` 桥接到 `ui.dispatch`，实现双向 JS/Nax 消息。
 
-## 8. 0.2 对 MyGo 的参照
+## 8. 0.2.x 对 MyGo 的参照
 
-MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 0.2 不复制这条栈，而是用 X11 + Cairo 保留一条依赖最少、可在无头 CI 中输出 PNG 的验证路径。
+MyGo 在 Linux 上的原生后端使用 GTK 3、`GtkGLArea`、OpenGL 和 Pango，能力完整但也把窗口、GPU、字体和输入法的平台细节带进框架。NaxUI 0.2.1 保留 X11 + Cairo 这条依赖最少、可在无头 CI 中输出 PNG 的验证路径，同时提供 EGL/GLES2 离屏 GPU 后端，并参照 MyGo 把 WebKitGTK WebView 留在仓库内。
 
-从 MyGo 借来的方向是“视图是状态的函数”、flex 布局、受控输入和可访问性语义；0.2 先实现其中能在 Nax 值语义和三种后端上保持一致的部分。Native 仍缺 IME/选区/鼠标光标，Web 仍缺完整的浏览器级键盘行为，这些差距会在后续版本补齐。
+从 MyGo 借来的方向是“视图是状态的函数”、flex/grid 布局、受控输入、WebView 和可访问性语义；0.2.1 先实现其中能在 Nax 值语义和多种后端上保持一致的部分。Native 仍缺 preedit 叠加层、剪贴板、AT-SPI 桥接和完整桌面控件；Web 仍缺完整的浏览器级键盘行为。
 
 ## 9. 已知取舍
 
 - 文本宽度是估算值，不是字体真实 advance；不同字体会有几像素差异；
-- Native 输入已支持 ASCII 编辑、Tab 聚焦、Backspace/Delete 和焦点框，但还没有 IME、选区、鼠标光标和剪贴板；Web 输入逐键提交并在重渲染后恢复焦点与光标；
-- 布局是 flex 子集，没有 `flex-basis`、wrap、grid 和滚动容器；
-- Web 有无障碍基础标记和焦点样式，Native 还没有无障碍树；
+- Native 已支持 IME 提交、选区、Home/End/Delete、鼠标定位和滚轮，但行内 preedit 暂不绘制，多行输入和剪贴板未实现；Web 输入逐键提交并在重渲染后恢复焦点、光标和选区；
+- 布局已支持 `basis`、row wrap、grid 和滚动容器，但没有虚拟列表、嵌套滚动和完整 CSS 语义；
+- Native 已生成 role/label/hint 语义树并发布 `_NAXUI_A11Y`，但 AT-SPI/D-Bus 屏幕阅读器桥接未完成；Web 有 `aria-*` 基础；
+- GPU 后端是矩形/线段批处理 + Cairo 文字合成，圆角近似，尚无动画/纹理管线；
+- WebView 目前只覆盖 Linux GTK3/WebKitGTK 4.1 的静态 HTML、导航和单向 `eval`，没有 `postMessage` 双向桥接；
 - 状态在进程内，多用户 Web 会共享；生产需要 session/状态隔离；
 - 没有并发渲染锁；Native 单窗口单线程，Web 由 `std/http` 协程调度；
 - `signal_t<T>` 的订阅是同步调用，没有批处理/去重。
 
-这些取舍在 0.2 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
+这些取舍在 0.2.1 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。
+
+## 10. 版本策略
+
+当前版本线停留在 **0.2.x**。日常修复和兼容性增强只递增 patch 版本；**0.3.0 需要维护者明确告知后再升级**，不在 agent 的自主决策范围内。

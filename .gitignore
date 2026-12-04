@@ -8,9 +8,13 @@
 /todo
 /native_counter
 /showcase
+/gpu_snapshot
+/webview_demo
 
 # Native shim build products
 /native/lib/
+/gpu/lib/
+/webview/lib/
 
 # Local logs
 *.log

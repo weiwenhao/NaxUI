@@ -1,0 +1,36 @@
+mod gpu_snapshot
+
+import naxui.core as ui
+import naxui.gpu as gpu
+
+fn view():ui.node_t {
+    return ui.column().pad(28).gap(14).fill().with_children([
+        ui.heading('NaxUI · GPU'),
+        ui.muted_text('EGL/GLES2 离屏渲染，文字用 Cairo 合成；没有 EGL 时自动回退 Cairo。'),
+        ui.card().with_children([
+            ui.row().gap(10).with_children([
+                ui.primary_button('主要操作').on_click(fn() {}),
+                ui.button('次要操作').on_click(fn() {}),
+            ]),
+            ui.progress(64),
+        ]),
+        ui.row().gap(8).with_children([
+            ui.text('rect').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('line').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('clip').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+        ]),
+    ])
+}
+
+fn main() {
+    if gpu.available() {
+        println('[NaxUI] EGL/GLES2 available')
+    } else {
+        println('[NaxUI] EGL/GLES2 unavailable, using Cairo fallback')
+    }
+    if gpu.snapshot(view(), 520, 380, './naxui-gpu.png') {
+        println('[NaxUI] wrote ./naxui-gpu.png')
+    } else {
+        println('[NaxUI] gpu snapshot failed')
+    }
+}

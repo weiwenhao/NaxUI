@@ -1,0 +1,95 @@
+mod gpu
+
+import libc
+import naxui.core as ui
+
+// Offscreen GPU backend. EGL/GLES2 are loaded with dlopen by the shim, so the
+// package builds without GL headers. Text is composited with Cairo after the
+// GPU readback; the shim falls back to pure Cairo when EGL is unavailable.
+
+#linkid nu_gpu_available
+fn nu_gpu_available():int
+
+#linkid nu_gpu_begin
+fn nu_gpu_begin(int w, int h):int
+
+#linkid nu_gpu_clear
+fn nu_gpu_clear(int rgb)
+
+#linkid nu_gpu_rect
+fn nu_gpu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius)
+
+#linkid nu_gpu_stroke
+fn nu_gpu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int width)
+
+#linkid nu_gpu_line
+fn nu_gpu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width)
+
+#linkid nu_gpu_text
+fn nu_gpu_text(int x, int y, libc.cstr text, int size, int bold, int rgb, int alpha)
+
+#linkid nu_gpu_push_clip
+fn nu_gpu_push_clip(int x, int y, int w, int h)
+
+#linkid nu_gpu_pop_clip
+fn nu_gpu_pop_clip()
+
+#linkid nu_gpu_end
+fn nu_gpu_end(libc.cstr path):int
+
+type surface_t:ui.canvas_t = struct {}
+
+fn surface_t.clear(&self, int w, int h, ui.color_t bg) {
+    nu_gpu_clear(bg.pack())
+}
+
+fn surface_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    nu_gpu_rect(x, y, w, h, c.pack(), c.a as int, radius)
+}
+
+fn surface_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+    nu_gpu_stroke(x, y, w, h, c.pack(), c.a as int, radius, width)
+}
+
+fn surface_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    nu_gpu_line(x1, y1, x2, y2, c.pack(), c.a as int, width)
+}
+
+fn surface_t.text(&self, int x, int y, string s, int size, bool bold, ui.color_t c) {
+    var weight = 0
+    if bold {
+        weight = 1
+    }
+    nu_gpu_text(x, y, s.to_cstr(), size, weight, c.pack(), c.a as int)
+}
+
+fn surface_t.push_clip(&self, int x, int y, int w, int h) {
+    nu_gpu_push_clip(x, y, w, h)
+}
+
+fn surface_t.pop_clip(&self) {
+    nu_gpu_pop_clip()
+}
+
+// True when EGL/GLES2 can be loaded on this machine.
+pub fn available():bool {
+    return nu_gpu_available() == 1
+}
+
+// Render a tree to PNG through the GPU path (or the Cairo fallback).
+// Returns false when neither path could be initialised.
+pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
+    var mode = nu_gpu_begin(w, h)
+    if mode == 0 {
+        return false
+    }
+    var box = ui.layout(node, 24, 24, w - 48)
+    var surface = new surface_t()
+    ui.canvas_t canvas = surface
+    ui.paint_root(node, box, canvas, w, h)
+    return nu_gpu_end(path.to_cstr()) == 0
+}
+
+pub fn snapshot_view(fn():ui.node_t view, int w, int h, string path):bool {
+    return snapshot(view(), w, h, path)
+}

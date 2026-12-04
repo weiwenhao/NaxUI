@@ -10,6 +10,8 @@ pub type canvas_t = interface {
     fn stroke(int x, int y, int w, int h, int radius, int width, color_t c)
     fn line(int x1, int y1, int x2, int y2, int width, color_t c)
     fn text(int x, int y, string s, int size, bool bold, color_t c)
+    fn push_clip(int x, int y, int w, int h)
+    fn pop_clip()
 }
 
 fn center_text_x(string s, int font, int x, int w):int {
@@ -108,14 +110,22 @@ pub fn paint(node_t n, box_t b, canvas_t c) {
         }
         kind_t.ROW -> {
         }
+        kind_t.GRID -> {
+        }
     }
 
+    if n.style.scroll {
+        c.push_clip(b.x, b.y, b.w, b.h)
+    }
     var idx = 0
     for child in n.children {
         if idx < b.children.len() {
             paint(child, b.children[idx], c)
         }
         idx += 1
+    }
+    if n.style.scroll {
+        c.pop_clip()
     }
 }
 
@@ -128,6 +138,34 @@ pub fn paint_focus(box_t b, canvas_t c, string path) {
     match box_at_path(b, path) {
         is box_t bb -> {
             c.stroke(bb.x - 2, bb.y - 2, bb.w + 4, bb.h + 4, 9, 2, primary_color())
+        }
+        is null -> {
+        }
+    }
+}
+
+pub fn paint_editing(box_t b, canvas_t c, string path, string text, int font, int pad, int anchor, int caret) {
+    match box_at_path(b, path) {
+        is box_t bb -> {
+            var start = anchor
+            var end = caret
+            if start > end {
+                var swap = start
+                start = end
+                end = swap
+            }
+            if start < 0 { start = 0 }
+            if end > text.len() { end = text.len() }
+            var ty = bb.y + (bb.h - line_height(font)) / 2
+            if start < end {
+                var sx = bb.x + pad + x_for_caret(text, start, font)
+                var ex = bb.x + pad + x_for_caret(text, end, font)
+                var sw = ex - sx
+                if sw < 2 { sw = 2 }
+                c.rect(sx, ty, sw, line_height(font), 2, rgba(53, 99, 233, 72))
+            }
+            var cx = bb.x + pad + x_for_caret(text, caret, font)
+            c.line(cx, ty + 2, cx, ty + line_height(font) - 2, 2, primary_color())
         }
         is null -> {
         }
