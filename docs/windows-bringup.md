@@ -19,7 +19,7 @@ macOS、Wayland、WebKitGTK 和 Linux 上的行为不能从本文的 Windows 结
 | MSYS2 UCRT64 | GCC `16.2.0` (Rev7)，CMake `4.5.1`，Ninja `1.13.2`，Git `2.56.1` |
 | MSVC Build Tools | `cl 19.44.35228`（只用于额外语法编译检查，不参与最终链接） |
 | Windows SDK | `10.0.26100.0`，提供 `Gdi32.Lib` |
-| 仓库 | `wzzc-dev/NaxUI`，分支 `naxui-windows-bringup`，基线 `8ac2c92d` |
+| 仓库 | `wzzc-dev/NaxUI`，分支 `naxui-win-webview-p1`，基线 `aed7ed8c` |
 
 最终产物是 Nax 自带内部 COFF linker 直接写出的原生 x86_64 Windows PE，
 输入是 GNU ABI 的 `.obj` 和 GDI import library。没有使用 WSL、Linux runner 或
@@ -124,8 +124,8 @@ resize 复用 Linux 的教训：`WM_SIZE` 触发 Nax `run()` 里的 relayout，�
 | 命令 | Windows 环境 | 实际结果 | 验证类型 |
 | --- | --- | --- | --- |
 | `pwsh -File scripts/bootstrap-nax.ps1` | Win11 + MSYS2 UCRT64 + Zig 0.14.1 | 固定 commit 复现，产出 `nax v0.7.4` 和 `libruntime.a` | 构建 |
-| `pwsh -File scripts/test-nax.ps1` | Win11 原生进程 | `tests/tests.n` 40/40；`tests/alignment/alignment.n` 9/9 | 运行 |
-| `pwsh -File scripts/build-native.ps1` | Win11 + Zig + Nax 内部 COFF linker | 生成约 1.49 MB（本机实测 1,489,408 字节）x64 PE；导入 `GDI32.dll`/`USER32.dll`/`KERNEL32.dll`；含 `windows-win32-gdi` 标记 | 构建 |
+| `pwsh -File scripts/test-nax.ps1` | Win11 原生进程 | `tests/tests.n` 41/41；`tests/alignment/alignment.n` 9/9 | 运行 |
+| `pwsh -File scripts/build-native.ps1` | Win11 + Zig + Nax 内部 COFF linker | 生成约 1.49 MB（本机实测 1,490,432 字节）x64 PE；导入 `GDI32.dll`/`USER32.dll`/`KERNEL32.dll`；含 `windows-win32-gdi` 标记 | 构建 |
 | `native_counter.exe`（无桌面） | Win11 | 写出 `build-win/run/naxui-native.png`，PNG 480×620、1,191,178 字节 | 运行 + 截图 |
 | `pwsh -File tests/smoke/native_smoke.ps1` | Win11，无桌面分支 | `PASS snapshot png size=480x620`；GUI 步骤明确 SKIP | 运行 |
 | `pwsh -File tests/smoke/native_smoke.ps1 -Interactive` | Win11 Console Session 1 真实桌面 | 找到 `NaxUIWin32` 窗口；初始 502×676；键盘、点击、resize 620×420、WM_CLOSE 全部 PASS | 窗口运行 + 截图 + 输入 |
@@ -223,3 +223,145 @@ CI 是服务会话，不跑 `-Interactive`，因此 CI 的绿勾只代表构建�
 - macOS 已在独立目标机验证 Cocoa + CoreGraphics 窗口，不能从本轮 Windows 结果
   推断；Web/WebView 本轮没有 Windows 实现。Windows 的改动没有触碰 Linux C shim、
   Linux 测试或 `linux.yml`。
+
+## 10. Windows Web backend evidence (2026-12-05)
+
+This section supersedes the section 8 rows that said Windows Web/WebView were
+unverified.  The Windows Web target is a pure Nax `std/http` server: it does
+not use the Linux GTK/WebKitGTK shim.  `scripts/build-web.sh` still rejects
+Windows by design; `scripts/build-web.ps1` is the Windows x86_64 entry point.
+That script also compiles `web/win32_entropy.c` with Zig and links it into each
+Web binary.  The shim is needed because latest `web/web.n` generates session
+tokens with `libc.getentropy`, which the pinned Nax Windows runtime does not
+provide; it implements `getentropy` with `BCryptGenRandom`.  Linux and macOS
+continue to use their native libc implementations.
+
+Host and toolchain:
+
+| Item | Value |
+| --- | --- |
+| Host | `LAPTOP-9MQ4MLTN`, Windows 11 Pro `10.0.26300` x86_64 |
+| Sessions | worker shell in Session 0; real console desktop is Console Session 1 |
+| Pinned Nax | `weekly.2026.49`, commit `ec02d4607d78cb9099b9c92d40aa69c2ace251dc`, `nax v0.7.4` |
+| Zig / MSYS2 | Zig `0.14.1`; MSYS2 UCRT64 GCC `16.2.0` |
+| Node / npm | Node `v24.16.0`, npm `11.13.0` |
+| Browser | installed Microsoft Edge `158.0.4370.45` |
+| Test driver | `@playwright/test 1.65.2`, installed with `npm ci` |
+| Windows SDK | `10.0.26100.0` present locally; the WebView2 host no longer links `Ole32.Lib` |
+
+Reproducible commands:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-nax.ps1
+
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-web.ps1 `
+  -Source examples/web_counter/web_counter.n -Output build-win/web/web_counter.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-web.ps1 `
+  -Source examples/todo/todo.n -Output build-win/web/todo.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-web.ps1 `
+  -Source tests/web_scroll/web_scroll.n -Output build-win/web/web_scroll.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-web.ps1 `
+  -Source tests/web_e2e/web_e2e.n -Output build-win/web/web_e2e.exe
+
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke/web_smoke.ps1
+npm ci
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke/web_browser_smoke.ps1
+```
+
+Actual evidence on this host:
+
+| Check | Observed result | Evidence type |
+| --- | --- | --- |
+| `scripts/test-nax.ps1` | `tests/tests.n` 41/41; `tests/alignment/alignment.n` 9/9 | run |
+| `scripts/build-web.ps1` × 4 | `web_counter.exe` 1,645,568 B; `todo.exe` 1,684,992 B; `web_scroll.exe` 1,592,320 B; `web_e2e.exe` 1,767,936 B | build |
+| `tests/smoke/web_smoke.ps1` | health 200; single `Content-Type: text/html; charset=utf-8`; one `HttpOnly; SameSite=Lax` `naxui_session` cookie; `data-scroll` and scroll listener present; `scroll-total 0`; POST `0→40`; negative delta `40→50` with the same cookie jar | real local HTTP server |
+| `tests/smoke/web_browser_smoke.ps1` | Playwright `edge-real` 5/5 passed in 15.9 s: counter click/reset/controlled input/focus/caret/centering; todo checked/add/remove/labels; disabled/checkbox/scroll/a11y/multiline/alignment; independent sessions/reload/expiry; 390x844 mobile viewport | installed Edge, headless, real Nax servers |
+
+The Edge project uses `channel: "msedge"` and the installed browser, so no
+Playwright browser bundle is downloaded.  The smoke fails closed with exit code
+2 and the exact missing prerequisite when Node, Playwright (`npm ci`) or Edge
+is absent.  Committed screenshots:
+
+- `docs/screenshots/web/edge-real-windows-counter.png`
+- `docs/screenshots/web/edge-real-windows-fixture.png`
+
+Honest limits: only the installed Edge channel is exercised on Windows; the
+Chromium/Firefox/WebKit matrix remains Linux CI work.  a11y is verified as DOM
+roles/ARIA attributes, not with NVDA/VoiceOver.  The smoke runs in Session 0
+with headless Edge, so it is a real browser but not a visible interactive
+window; the native window evidence below is separate.
+
+## 11. Windows WebView2 carrier (2026-12-05)
+
+`webview/win32.c` is a real WebView2 COM backend in C mode
+(`CINTERFACE`/`COBJMACROS`).  It loads the pinned
+`Microsoft.Web.WebView2 1.0.4370.26` `WebView2Loader.dll` at runtime, calls
+`CreateCoreWebView2EnvironmentWithOptions`, creates an
+`ICoreWebView2Controller` on a `NaxUIWebView2` Win32 window, injects the
+`window.naxui.post`/`receive` bridge through
+`AddScriptToExecuteOnDocumentCreated`, and dispatches
+`WebMessageReceived` into a bounded native queue.  The Linux GTK/WebKitGTK
+`webview/shim.c` path is unchanged; only additive wrappers expose
+`diagnostic`, `ready`, `last_eval` and `window_visible` on the shared
+`naxui.webview` API.
+
+Build and smoke:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-webview.ps1
+
+# CI/service-session probe: PASS only if a real controller/window can be made;
+# otherwise prints SKIP + the exact runtime diagnostic and exits 0 with
+# -AllowUnverifiedRuntime.
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke/webview_smoke.ps1 -AllowUnverifiedRuntime
+```
+
+The interactive window path must run on the logged-in console desktop because
+the worker shell is Session 0.  `tests/smoke/session1_exec.ps1` creates a
+one-shot SYSTEM scheduled task, uses `WTSQueryUserToken` +
+`CreateProcessAsUserW` with `lpDesktop = "winsta0\default"`, and returns the
+child exit code.  It is test infrastructure only.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke/session1_exec.ps1 `
+  -Script tests/smoke/webview_smoke.ps1 -OutLog build-win/smoke/webview/session1.log `
+  -ScriptArgs "-Interactive -LogFile C:\...\build-win\smoke\webview\interactive.log"
+```
+
+Actual evidence from the Session 1 desktop:
+
+| Check | Observed result |
+| --- | --- |
+| Loader/runtime diagnostic | `WebView2 runtime 158.0.4370.45 via WebView2Loader.dll` |
+| Window | `ready=true visible=true`; top-level class `NaxUIWebView2` |
+| Page → native | `hello from page` |
+| JS evaluation | `eval:42` round trip; `ExecuteScript` result JSON `42` |
+| Native → page | `ack:native -> page` round trip |
+| Screenshot | client area 936×661, 32,418 B PNG, 103 sampled colors: `docs/windows-webview2-window.png` |
+
+`docs/windows-webview2-window.png` is a real `CopyFromScreen` capture of the
+WebView2 client area, not a mock or a Playwright page.  The 640×480 logical
+window appears as 936×661 physical client pixels because the desktop is at
+150% DPI and the capture helper is DPI-aware.
+
+Runtime boundary and diagnostics:
+
+- If `WebView2Loader.dll` is missing, the diagnostics say to copy it from the
+  pinned NuGet `build/native/x64` directory (or add that directory to `PATH`).
+- If the Evergreen runtime is missing, the probe prints the loader's version
+  lookup failure and asks for Microsoft Edge WebView2 Runtime.
+- In Session 0 the runtime loads but controller creation can fail with
+  `HRESULT=0x80070578` (`ERROR_INVALID_WINDOW_HANDLE`); the smoke reports
+  `SUMMARY SKIP ... controller/window unverified`, not PASS.
+- The SDK header needs `EventToken.h`; the repo vendors a minimal
+  `webview/win32_compat/EventToken.h` so the build does not depend on an
+  optional MSYS2 header package.  `CoInitializeEx` and `CoTaskMemFree` are
+  loaded from `ole32.dll` at runtime, so the build needs no Windows SDK import
+  library either.
+
+Honest limits: the host uses the installed Evergreen WebView2 runtime; it does
+not pin or bundle a runtime.  There is no DevTools, download, new-window,
+navigation-filter, permission-UI, or IME bridge yet.  CI runs only the
+unverified-runtime probe because GitHub's service session has no visible
+desktop; the PASS above is Session 1 desktop evidence.  Linux WebKitGTK
+behavior is not revalidated by this work.
