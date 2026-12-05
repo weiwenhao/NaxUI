@@ -252,8 +252,9 @@ Playwright WebKit 当作 Safari 证据，也不能声称 macOS CI 覆盖了 Safa
   WebView 工作流。
 - macOS 工作流只增加 Web 构建和 HTTP smoke；真实 Safari/Firefox smoke 是
   本机有 GUI 时的补充验证，不能被 CI 绿勾替代。
-- Windows 继续只保证现有 Win32/GDI 原生后端；Web 目标需要在 Windows 上
-  单独建立构建和浏览器验证后再更新矩阵。
+- Windows Web 已用 `scripts/build-web.ps1` 构建，并通过本机 HTTP smoke 和
+  已安装 Edge 的 Playwright E2E；WebView2 载体也已验证，见第 8 节与
+  `docs/windows-bringup.md` 第 11、12 节。
 - 后续接手时先运行 `npm ci`、`npx playwright install chromium firefox webkit`
   和 `./scripts/test-web-e2e.sh`；只有需要声明 Safari 支持时才运行
   `./scripts/test-web-real-browser.sh safari` 并保留上述 GUI 前置条件。
@@ -262,7 +263,7 @@ Playwright WebKit 当作 Safari 证据，也不能声称 macOS CI 覆盖了 Safa
 
 Windows Web is now verified on the Windows host, so the old "Windows Web
 unverified" matrix entries are superseded.  Full host/toolchain detail and the
-WebView2 evidence are in `docs/windows-bringup.md` sections 10 and 11.
+WebView2 evidence are in `docs/windows-bringup.md` sections 11 and 12.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke/web_smoke.ps1
