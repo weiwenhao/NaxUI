@@ -74,6 +74,7 @@ void ng_rect(int x, int y, int w, int h, int rgb, int alpha, int radius);
 void ng_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int width);
 void ng_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width);
 void ng_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha);
+void ng_flush_text(void);
 int ng_image(int x, int y, int w, int h, const char *path, int opacity);
 void ng_resize(int w, int h);
 void ng_push_clip(int x, int y, int w, int h);
@@ -1237,6 +1238,14 @@ void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int al
     }
     if (!g_cr || !text) return;
     ntx_draw_text(g_cr, text, x, y, size, bold, rgb, alpha);
+}
+
+void nu_flush_text(void) {
+    if (g_use_gl && !g_is_snapshot) {
+        ng_flush_text();
+        return;
+    }
+    // The Cairo fallback draws text immediately, so there is nothing queued.
 }
 
 int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
