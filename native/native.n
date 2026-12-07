@@ -73,6 +73,9 @@ fn nu_image(int x, int y, int w, int h, libc.cstr path, int opacity):int
 #linkid nu_measure_text
 fn nu_measure_text(libc.cstr text, int size, int bold):int
 
+#linkid nu_measure_text_metric
+fn nu_measure_text_metric(libc.cstr text, int size, int bold, int selector):int
+
 #linkid nu_push_clip
 fn nu_push_clip(int x, int y, int w, int h)
 
@@ -448,12 +451,21 @@ fn native_measure(string s, int size, bool bold):int {
     return nu_measure_text(s.to_cstr(), size, weight)
 }
 
+fn native_measure_metric(string s, int size, bool bold, int selector):int {
+    var weight = 0
+    if bold {
+        weight = 1
+    }
+    return nu_measure_text_metric(s.to_cstr(), size, weight, selector)
+}
+
 fn native_now_ms():int {
     return (libc.uv_hrtime() / 1000000) as int
 }
 
 fn use_native_metrics() {
     ui.set_text_measure(native_measure)
+    ui.set_text_metrics(native_measure_metric)
 }
 
 fn draw_state_ui(ui.node_t node, int w, int h, string focus, int anchor, int caret, int scroll_y, string open_select, int select_cursor) {
@@ -542,6 +554,7 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
     draw_plain(node, w, h, '')
     var status = nu_snapshot_end(path.to_cstr())
     ui.clear_text_measure()
+    ui.clear_text_metrics()
     return status == 0
 }
 
@@ -1025,6 +1038,7 @@ fn run_open_windows([window_spec_t] specs):bool {
     }
     nu_close()
     ui.clear_text_measure()
+    ui.clear_text_metrics()
     if installed_clock {
         ui.clear_clock()
     }
@@ -1089,13 +1103,25 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
         var px = nu_event_x()
         var py = nu_event_y()
         var delta = 0 - (nu_event_scroll() as int)
-        var scroll_target = ui.scroll_at(w.hits, px, py)
-        if scroll_target.len() > 0 {
-            ui.dispatch(w.root, ui.scroll(scroll_target, delta))
-            rebuild_window(w)
-        } else {
+        var chain = ui.scroll_chain_at(w.hits, px, py)
+        var remaining = delta
+        for target in chain {
+            if remaining == 0 {
+                break
+            }
+            var current = ui.style_at(w.root, target).scroll_y
+            var limit = ui.scroll_limit_at(w.root, w.box, target)
+            var next_scroll = clamp_scroll(current + remaining, limit)
+            var applied = next_scroll - current
+            if applied != 0 {
+                ui.dispatch(w.root, ui.scroll(target, applied))
+                rebuild_window(w)
+                remaining -= applied
+            }
+        }
+        if remaining != 0 {
             var next_scroll = clamp_scroll(
-                w.state.scroll_y + delta,
+                w.state.scroll_y + remaining,
                 scroll_limit(w.box, w.state.height),
             )
             if next_scroll != w.state.scroll_y {
