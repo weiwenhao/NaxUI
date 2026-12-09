@@ -2,6 +2,29 @@
 
 2026 年 12 月 9 日，Apple M4 Mac mini（Mac16,10），16 GiB，macOS 26.5.2，外接 4K 60 Hz，逻辑分辨率 1920 × 1080。基线使用 NaxUI `0514f3d` 和仓库 `weekly.2026.49` 源码构建的 Nax（版本输出为 `v0.7.4`），优化版使用 Nax `weekly.2026.50`。MyGo 1.0.0-beta.7 和 GPUI 0.2.2 使用 MyGo 提交 `904a742` 的基准应用，工具链分别为 Go 1.27.3 和 Rust 1.100.1。
 
+## 合入上游 `main` 后的复测
+
+提交 `a12c10e` 基于上游 `99022da`，包含上游布局、桌面生命周期、无障碍和 Markdown 更新。北京时间 12 月 9 日 20:29，同一台 Mac mini 开始交错测量，三框架各跑三轮共 36 组。验证脚本用原始日志核对了逐轮数据与汇总，测量前后均确认桌面解锁。NaxUI 基线取自 `0514f3d` 的同机历史记录。[汇总](records/upstream-integration/benchmark/results.json) · [逐轮数据](records/upstream-integration/benchmark/samples.json) · [原始日志](records/upstream-integration/benchmark/run.log) · [显示状态](records/upstream-integration/benchmark/display-after.txt)
+
+| 指标 | NaxUI 基线 | NaxUI 合入上游后 | MyGo | GPUI | 基线 ÷ 合入后 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 计数器启动，ms | 163.65 | 160.14 | 167.59 | 168.66 | 1.0× |
+| 空闲 CPU，ms/s | 382.13 | 3.11 | 0.157 | 3.05 | 123.0× |
+| 空闲物理内存，MiB | 102.49 | 35.22 | 33.72 | 32.49 | 2.9× |
+| 列表 CPU/帧，ms | 34.71 | 5.85 | 2.08 | 2.83 | 5.9× |
+| 仪表盘 CPU/帧，ms | 91.34 | 8.61 | 6.22 | 12.08 | 10.6× |
+| 长文 CPU/帧，ms | 1,273.62 | 8.11 | 2.78 | 3.61 | 157.1× |
+
+| 场景 | p99 帧间隔，ms（NaxUI / MyGo / GPUI） | 峰值物理内存，MiB（NaxUI / MyGo / GPUI） |
+| --- | ---: | ---: |
+| 列表 | 30.79 / 17.21 / 18.44 | 142.80 / 117.45 / 97.58 |
+| 仪表盘 | 34.81 / 17.64 / 17.21 | 240.36 / 127.89 / 116.77 |
+| 长文 | 19.56 / 17.74 / 22.30 | 150.69 / 124.55 / 107.30 |
+
+NaxUI 在 Metal 命令完成后记录帧时间，MyGo 和 GPUI 使用各自的渲染回调。[测量口径](../../README.md)
+
+使用 Nax `weekly.2026.50` 通过 18 套共 243 项单测，包含 13 项 Markdown 测试。断行对照、8 帧背景像素对照、协程唤醒和原生协议验证也通过。进程内窗口烟测覆盖计数器的输入法与文本输入、多窗口、提示和覆盖层。[单测](records/upstream-integration/verification/unit.log) · [断行](records/upstream-integration/verification/wrap-native.log) · [背景像素对照](records/upstream-integration/verification/background.log) · [协程唤醒](records/upstream-integration/verification/idle-wake.log) · [进程内验证](records/upstream-integration/verification/in-process.log) · [原生协议](records/upstream-integration/verification/protocols.log)
+
 ## 首次提交的三方复测
 
 北京时间 12 月 9 日 15:20 开始，三个框架交错完成 36 组测量。桌面在测量前后均解锁，刷新率约 60 Hz。下表为三轮中位数，验证脚本已用原始日志核对逐轮数据和汇总。记录中的实现补丁对应基于 `0514f3d` 的首次提交 `e0516db`。[汇总](records/pr-candidate/results.json) · [逐轮数据](records/pr-candidate/samples.json) · [原始日志](records/pr-candidate/run.log) · [实现补丁](records/pr-candidate/implementation.diff.gz) · [显示状态](records/pr-candidate/display-after.txt)

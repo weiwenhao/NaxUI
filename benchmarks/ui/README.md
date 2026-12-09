@@ -108,4 +108,4 @@ To revalidate a saved run against its console log, use the following command.
 python3 ./benchmarks/ui/validate-results.py results.json run.log --samples-output samples.json
 ```
 
-The repository includes reproductions for the [bundled Mach-O linker issue](issues/nax-weekly-2026-50-darwin-strip.md) and the [test failure exit status issue](issues/nax-weekly-2026-50-test-exit-status.md).
+The repository includes reproductions for the bundled Mach-O linker issue, the test failure exit status issue, and the `quote` identifier compatibility change. [Mach-O linker](issues/nax-weekly-2026-50-darwin-strip.md) · [Test exit status](issues/nax-weekly-2026-50-test-exit-status.md) · [`quote` identifier](issues/nax-weekly-2026-50-quote-identifier.md)
