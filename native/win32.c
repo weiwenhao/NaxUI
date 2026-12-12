@@ -1136,10 +1136,13 @@ static void event_push_drag(int window_id, int x, int y) {
     event_push(window_id, &event);
 }
 
-static void event_push_drag_end(int window_id) {
+static void event_push_drag_end(int window_id, int x, int y) {
     nu_event_t event;
     event_clear(&event);
     event.code = 12;
+    event.x = x;
+    event.y = y;
+    event_fill_modifiers(&event);
     event_push(window_id, &event);
 }
 
@@ -5952,6 +5955,7 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             return DefWindowProcW(hwnd, message, wparam, lparam);
         case WM_LBUTTONDOWN:
             SetFocus(hwnd);
+            SetCapture(hwnd);
             g_focus_window = window_id;
             event_push_click(window_id, GET_X_LPARAM(lparam),
                              GET_Y_LPARAM(lparam));
@@ -5977,7 +5981,12 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             event_push_pointer_leave(window_id);
             return 0;
         case WM_LBUTTONUP:
-            event_push_drag_end(window_id);
+            event_push_drag_end(window_id, GET_X_LPARAM(lparam),
+                                GET_Y_LPARAM(lparam));
+            if (GetCapture() == hwnd) ReleaseCapture();
+            return 0;
+        case WM_CAPTURECHANGED:
+            event_push_pointer_blur(window_id);
             return 0;
         case WM_RBUTTONUP:
             (void) nui_show_context_menu(GET_X_LPARAM(lparam),
