@@ -28,6 +28,9 @@ fn make_session():fn():ui.node_t {
     var pointer_meta = ui.signal<int>(0)
     var pointer_x = ui.signal<int>(0)
     var pointer_y = ui.signal<int>(0)
+    var pointer_move_count = ui.signal<int>(0)
+    var pointer_move_x = ui.signal<int>(0)
+    var pointer_move_y = ui.signal<int>(0)
     var wheel_count = ui.signal<int>(0)
     var wheel_dx = ui.signal<int>(0)
     var wheel_dy = ui.signal<int>(0)
@@ -106,6 +109,12 @@ fn make_session():fn():ui.node_t {
                     pointer_x.get(),
                     pointer_y.get(),
                 )).named('pointer-state'),
+                ui.text(fmt.sprintf(
+                    'pointer-move n=%d x=%d y=%d',
+                    pointer_move_count.get(),
+                    pointer_move_x.get(),
+                    pointer_move_y.get(),
+                )).named('pointer-move-state'),
                 ui.text(fmt.sprintf('pointer down-only=%d', pointer_down_only.get()))
                     .named('pointer-down-only-state'),
                 ui.text(fmt.sprintf('pointer release-only=%d', pointer_up_only.get()))
@@ -130,6 +139,19 @@ fn make_session():fn():ui.node_t {
                     })
                     .on_pointer_cancel(fn(ui.pointer_lifecycle_ev_t p) {
                         record_pointer('cancel', p)
+                    }),
+                ui.primary_button('Pointer capture target')
+                    .named('pointer-capture-target')
+                    .on_pointer_down(fn(ui.pointer_lifecycle_ev_t p) {
+                        record_pointer('down', p)
+                    })
+                    .on_pointer_move(fn(int x, int y) {
+                        pointer_move_count.set(pointer_move_count.get() + 1)
+                        pointer_move_x.set(x)
+                        pointer_move_y.set(y)
+                    })
+                    .on_pointer_up(fn(ui.pointer_lifecycle_ev_t p) {
+                        record_pointer('up', p)
                     }),
                 ui.primary_button('Pointer down only')
                     .named('pointer-down-only')

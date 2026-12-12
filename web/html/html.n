@@ -4277,20 +4277,39 @@ x:String(Math.round(hoverPoint.x)),
 y:String(Math.round(hoverPoint.y))
 });
 }
+function clearQueuedPointerMove(){
+clearTimeout(pointerMoveTimer);
+pointerMoveTimer=0;
+}
 function queuePointerMove(){
+// Browsers stop delivering pointer events at the viewport edge, so this only
+// gives in-viewport parity with native OS-level pointer capture.
+const pressPath=pointerPressPath;
 const chain=[];
+if(!pressPath){
 hoveredChain.forEach(function(path){
 const target=visibleTarget(path);
 if(target&&target.getAttribute("data-pointer-move")==="1"){chain.push(path);}
 });
 if(chain.length===0){return;}
+}
 const x=Math.round(hoverPoint.x);
 const y=Math.round(hoverPoint.y);
-clearTimeout(pointerMoveTimer);
+clearQueuedPointerMove();
 const wait=Math.max(0,100-(performance.now()-lastPointerMoveAt));
 pointerMoveTimer=setTimeout(function(){
 pointerMoveTimer=0;
 if(!pointerInWindow){return;}
+if(pressPath){
+if(pointerPressPath!==pressPath){return;}
+lastPointerMoveAt=performance.now();
+send(pressPath,"pointermove","",undefined,undefined,{
+x:String(x),
+y:String(y)
+});
+return;
+}
+if(pointerPressPath){return;}
 lastPointerMoveAt=performance.now();
 send(chain[0],"pointermove","",undefined,undefined,{
 paths:chain.join(","),
@@ -4752,6 +4771,7 @@ meta:e.metaKey?"1":"0"
 };
 }
 function rememberPointerPress(e,path){
+clearQueuedPointerMove();
 pointerPressPath=path;
 pointerPressX=eventCoord(e.clientX);
 pointerPressY=eventCoord(e.clientY);
@@ -4763,6 +4783,7 @@ pointerPressMeta=e.metaKey?"1":"0";
 }
 function cancelPointerPress(){
 if(!pointerPressPath){return;}
+clearQueuedPointerMove();
 const path=pointerPressPath;
 const fields={
 x:pointerPressX,
@@ -4804,11 +4825,13 @@ alt:e.altKey?"1":"0",
 meta:e.metaKey?"1":"0"
 });
 }
+if(pointerPressPath){clearQueuedPointerMove();}
 pointerPressPath="";
 },true);
 document.addEventListener("pointercancel",function(e){
 const directPath=markerPath(e.target,"data-pointer-cancel");
 const path=directPath||pointerPressPath;
+if(pointerPressPath){clearQueuedPointerMove();}
 if(path){
 const x=directPath?e.clientX:pointerPressX;
 const y=directPath?e.clientY:pointerPressY;
@@ -4853,6 +4876,7 @@ if(!oldFocusEl||focusMarkerPath===oldPath){focusMarkerPath="";}
 document.addEventListener("pointermove",function(e){
 pointerInWindow=true;
 syncHoverFromPoint(e.clientX,e.clientY,true,true);
+if(pointerPressPath){queuePointerMove();}
 });
 document.addEventListener("pointerover",function(e){
 const star=e.target&&e.target.closest?e.target.closest("[data-rating-star]"):null;
