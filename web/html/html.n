@@ -4795,13 +4795,13 @@ send(releasePath,"pointerup","",undefined,undefined,
     pointerFields(e,eventButton(e,pointerPressButton),e.clientX,e.clientY));
 } else {
 send(pointerPressPath,"pointerup","",undefined,undefined,{
-x:pointerPressX,
-y:pointerPressY,
-button:pointerPressButton,
-shift:pointerPressShift,
-ctrl:pointerPressCtrl,
-alt:pointerPressAlt,
-meta:pointerPressMeta
+x:eventCoord(e.clientX),
+y:eventCoord(e.clientY),
+button:eventButton(e,pointerPressButton),
+shift:e.shiftKey?"1":"0",
+ctrl:e.ctrlKey?"1":"0",
+alt:e.altKey?"1":"0",
+meta:e.metaKey?"1":"0"
 });
 }
 pointerPressPath="";

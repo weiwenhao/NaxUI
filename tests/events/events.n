@@ -490,3 +490,22 @@ test 'web marks only actual click targets as clickable' {
     })
     testing.assert(html.render_root(target).contains('data-click="1"'))
 }
+
+test 'native hit testing includes pointer and wheel handlers' {
+    var root = ui.column().w(100).h(240).with_children([
+        ui.column().w(100).h(60).on_pointer_down(fn(ui.pointer_lifecycle_ev_t p) {
+        }).with_children([ui.text('down')]),
+        ui.column().w(100).h(60).on_wheel(fn(ui.wheel_ev_t w) {
+        }).with_children([ui.text('wheel')]),
+        ui.column().w(100).h(60).on_pointer_up(fn(ui.pointer_lifecycle_ev_t p) {
+        }),
+        ui.column().w(100).h(60).on_pointer_cancel(fn(ui.pointer_lifecycle_ev_t p) {
+        }),
+    ])
+    var b = ui.layout(root, 0, 0, 100)
+    var hits = ui.hit_test(root, b)
+    testing.assert(ui.hit_at(hits, 10, 10) == '0.0')
+    testing.assert(ui.hit_at(hits, 10, 70) == '0.1')
+    testing.assert(ui.hit_at(hits, 10, 130) == '0.2')
+    testing.assert(ui.hit_at(hits, 10, 190) == '0.3')
+}

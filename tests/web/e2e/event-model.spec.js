@@ -294,7 +294,7 @@ test("pointerup falls back to press A when released over B", async ({
   });
 
   await expect(pointerState).toContainText(
-    "pointer D=1 U=1 X=0 last=up b=2 mods=1000 x=12 y=34",
+    "pointer D=1 U=1 X=0 last=up b=0 mods=0100 x=99 y=100",
   );
   await expect(releaseState).toContainText("pointer release-only=0");
   await expect.poll(() => posts.length).toBe(2);
@@ -305,9 +305,9 @@ test("pointerup falls back to press A when released over B", async ({
   expect(down.get("path")).toBe(pressPath);
   expect(up.get("path")).toBe(pressPath);
   expect(up.get("path")).not.toBe(releasePath);
-  expect(up.get("x")).toBe("12");
-  expect(up.get("y")).toBe("34");
-  expect(up.get("button")).toBe("2");
-  expect(up.get("shift")).toBe("1");
-  expect(up.get("ctrl")).toBe("0");
+  expect(up.get("x")).toBe("99");
+  expect(up.get("y")).toBe("100");
+  expect(up.get("button")).toBe("0");
+  expect(up.get("shift")).toBe("0");
+  expect(up.get("ctrl")).toBe("1");
 });

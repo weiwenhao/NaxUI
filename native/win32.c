@@ -5955,6 +5955,7 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             return DefWindowProcW(hwnd, message, wparam, lparam);
         case WM_LBUTTONDOWN:
             SetFocus(hwnd);
+            SetCapture(hwnd);
             g_focus_window = window_id;
             event_push_click(window_id, GET_X_LPARAM(lparam),
                              GET_Y_LPARAM(lparam));
@@ -5982,6 +5983,10 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
         case WM_LBUTTONUP:
             event_push_drag_end(window_id, GET_X_LPARAM(lparam),
                                 GET_Y_LPARAM(lparam));
+            if (GetCapture() == hwnd) ReleaseCapture();
+            return 0;
+        case WM_CAPTURECHANGED:
+            event_push_pointer_blur(window_id);
             return 0;
         case WM_RBUTTONUP:
             (void) nui_show_context_menu(GET_X_LPARAM(lparam),

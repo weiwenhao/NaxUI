@@ -3720,7 +3720,9 @@ fn node_t.is_hit_target(self):bool {
            self.selects.len() > 0 || self.row_clicks.len() > 0 || self.ranges.len() > 0 ||
            self.toggles.len() > 0 || self.dismisses.len() > 0 ||
            self.hovers.len() > 0 || self.leaves.len() > 0 ||
-           self.pointer_moves.len() > 0 || self.tooltip_text.len() > 0 ||
+           self.pointer_moves.len() > 0 || self.pointer_downs.len() > 0 ||
+           self.pointer_ups.len() > 0 || self.pointer_cancels.len() > 0 ||
+           self.wheels.len() > 0 || self.tooltip_text.len() > 0 ||
            self.style.scroll || self.style.scroll_x_enabled || self.kind == kind_t.INPUT ||
            self.kind == kind_t.RICH_EDITOR ||
            self.kind == kind_t.BUTTON || self.kind == kind_t.PRIMARY_BUTTON ||
