@@ -900,7 +900,7 @@ fn rating_preview_for([ui.hit_t] hits, ui.node_t root, ui.box_t box,
 fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int anchor, int caret,
                  string open_select, select_ui_state_t popup,
                  string tooltip_path, ui.scrollbar_paint_state_t scrollbar,
-                 [ui.hit_t] hits) {
+                 int hash_epoch, [ui.hit_t] hits) {
     var state_hits = hits
     if state_hits.len() == 0 {
         state_hits = hit_root(node, box, w, h)
@@ -908,12 +908,12 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
     var surface = new surface_t()
     ui.canvas_t canvas = surface
     if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
-        ui.paint_root_viewport_state(node, box, canvas, w, h, 0, 0, w, h,
-                                     scrollbar)
+        ui.paint_root_viewport_state_hashed(node, box, canvas, w, h, 0, 0, w, h,
+                                            hash_epoch, scrollbar)
     } else {
-        ui.paint_root_viewport_state(node, box, canvas, w, h, 24, 24,
-                                     viewport_width(w), viewport_height(h),
-                                     scrollbar)
+        ui.paint_root_viewport_state_hashed(node, box, canvas, w, h, 24, 24,
+                                            viewport_width(w), viewport_height(h),
+                                            hash_epoch, scrollbar)
     }
     if focus.len() > 0 {
         if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
@@ -1110,6 +1110,7 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
 
 fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret, int scroll_y) {
     var box = layout_root_scrolled(node, w, h, scroll_y)
+    var layout_epoch = ui.layout_epoch()
     draw_state_ui(node, box, w, h, focus, anchor, caret, '',
                   select_ui_state_t{cursor: 0, query: ''}, '',
                   ui.scrollbar_paint_state_t{
@@ -1119,6 +1120,7 @@ fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret,
                       rating_hover: '',
                       rating_preview: -1,
                   },
+                  layout_epoch,
                   [])
 }
 
@@ -1494,6 +1496,7 @@ fn focus_is_editable([ui.hit_t] hits, string path):bool {
 type run_view_t = struct {
     ui.node_t root
     ui.box_t box
+    int layout_epoch
     [ui.hit_t] hits
     bool hits_valid
     string focus
@@ -1504,6 +1507,7 @@ type run_view_t = struct {
 
 fn settle_run_view(ui.node_t root, int w, int h, int scroll_y, string active_modal, string modal_return_focus, string focus):run_view_t {
     var box = layout_root_scrolled(root, w, h, scroll_y)
+    var layout_epoch = ui.layout_epoch()
     var next_modal = ui.open_modal_path(root)
     var hits = vec<ui.hit_t>.cap_of(0)
     var hits_valid = focus.len() > 0 || active_modal.len() > 0 || next_modal.len() > 0
@@ -1542,6 +1546,7 @@ fn settle_run_view(ui.node_t root, int w, int h, int scroll_y, string active_mod
     return run_view_t{
         root: root,
         box: box,
+        layout_epoch: layout_epoch,
         hits: hits,
         hits_valid: hits_valid,
         focus: next_focus,
@@ -1753,6 +1758,7 @@ type run_window_t = struct {
     int target_epoch_ms
     int target_revision
     ui.box_t box
+    int layout_epoch
     [ui.hit_t] hits
     bool hits_valid
     bool check_toasts
@@ -1835,6 +1841,7 @@ fn rebuild_window(ref<run_window_t> w) {
     install_window_target(w, target)
     w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
     w.box = layout_root_scrolled(w.root, w.state.width, w.state.height, w.state.scroll_y)
+    w.layout_epoch = ui.layout_epoch()
     w.hits_valid = false
     w.accessibility_dirty = true
     w.state.dirty = true
@@ -1842,6 +1849,7 @@ fn rebuild_window(ref<run_window_t> w) {
 
 fn relayout_window(ref<run_window_t> w) {
     w.box = layout_root_scrolled(w.root, w.state.width, w.state.height, w.state.scroll_y)
+    w.layout_epoch = ui.layout_epoch()
     w.hits_valid = false
     w.accessibility_dirty = true
     w.state.dirty = true
@@ -2108,6 +2116,7 @@ fn settle_window(ref<run_window_t> w) {
     w.root = settled.root
     w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
     w.box = settled.box
+    w.layout_epoch = settled.layout_epoch
     w.accessibility_dirty = true
     w.hits = settled.hits
     w.hits_valid = settled.hits_valid
@@ -2262,6 +2271,7 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
     w.target_epoch_ms = w.view_epoch_ms
     w.target_revision = w.view_revision
     w.box = layout_root_scrolled(w.root, width, height, 0)
+    w.layout_epoch = ui.layout_epoch()
     w.state.active_modal = ui.open_modal_path(w.root)
     if w.state.active_modal.len() > 0 {
         ensure_window_hits(w)
@@ -2654,6 +2664,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                         rating_hover: w.rating_hover,
                         rating_preview: w.rating_preview,
                     },
+                    w.layout_epoch,
                     w.hits,
                 )
                 nu_present()

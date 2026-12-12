@@ -113,9 +113,10 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
         return nu_measure_text(s.to_cstr(), size, weight)
     })
     var box = ui.layout(node, 24, 24, w - 48)
+    var layout_epoch = ui.layout_epoch()
     var surface = new surface_t()
     ui.canvas_t canvas = surface
-    ui.paint_root(node, box, canvas, w, h)
+    ui.paint_root_hashed(node, box, canvas, w, h, layout_epoch)
     var status = nu_gpu_end(path.to_cstr())
     ui.clear_text_measure()
     return status == 0

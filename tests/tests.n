@@ -1025,6 +1025,43 @@ test 'paint cache replays identical roots without re-recording' {
     testing.assert(fake.rects == first_rects * 2)
 }
 
+test 'paint hash cache reuses one layout epoch across repaints' {
+    ui.reset_paint_cache()
+    var root = ui.card().with_children([
+        ui.heading('epoch'),
+        ui.text('body copy'),
+    ])
+    var box = ui.layout(root, 0, 0, 320)
+    var epoch = ui.layout_epoch()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+
+    ui.paint_root_hashed(root, box, canvas, 320, 240, epoch)
+    var hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(hashes.size == 1)
+
+    ui.paint_root_hashed(root, box, canvas, 320, 240, epoch)
+    hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 1)
+    var paints = ui.paint_cache_stats()
+    testing.assert(paints.hits == 1)
+
+    var next = ui.text('next tree')
+    var next_box = ui.layout(next, 0, 0, 320)
+    var next_epoch = ui.layout_epoch()
+    testing.assert(next_epoch > epoch)
+    var next_canvas = new fake_canvas_t()
+    ui.canvas_t canvas2 = next_canvas
+    ui.paint_root_hashed(next, next_box, canvas2, 320, 40, next_epoch)
+    hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 2)
+    testing.assert(hashes.hits == 1)
+    testing.assert(hashes.size == 2)
+}
+
 test 'paint cache invalidates text, style and arranged box changes' {
     ui.reset_paint_cache()
     var node = ui.text('alpha').w(200)
@@ -1290,37 +1327,43 @@ test 'repeated 20k-node paint benchmark replays cached commands' {
     }
     var root = ui.column().with_children(rows)
     var box = ui.layout(root, 0, 0, 320)
+    var epoch = ui.layout_epoch()
     var fake = new fake_canvas_t()
     ui.canvas_t canvas = fake
     var start = time.now().ms_timestamp()
-    ui.paint_root(root, box, canvas, 320, box.h)
+    ui.paint_root_hashed(root, box, canvas, 320, box.h, epoch)
     var first_ms = time.now().ms_timestamp() - start
     var after_first = ui.paint_cache_stats()
     var first_texts = fake.texts
     var start_repeat = time.now().ms_timestamp()
     i = 0
     for i < 20 {
-        ui.paint_root(root, box, canvas, 320, box.h)
+        ui.paint_root_hashed(root, box, canvas, 320, box.h, epoch)
         i += 1
     }
     var repeat_ms = time.now().ms_timestamp() - start_repeat
     var stats = ui.paint_cache_stats()
+    var hashes = ui.paint_hash_cache_stats()
     testing.assert(stats.misses == 1)
     testing.assert(stats.hits == 20)
     testing.assert(stats.commands_recorded == after_first.commands_recorded)
     testing.assert(stats.commands_replayed > after_first.commands_replayed)
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 20)
     testing.assert(fake.texts == first_texts * 21)
     // Regression gate: command replay is still backend work, but an uncached
     // paint was about 8x first_ms. Keep a generous 6x host-relative bound.
     testing.assert(repeat_ms * 100 <= first_ms * 600)
     println(fmt.sprintf(
-        '[paint-cache-benchmark] nodes=%d first_ms=%d repeat_paints=%d repeat_ms=%d hits=%d misses=%d commands_recorded=%d commands_replayed=%d',
+        '[paint-cache-benchmark] nodes=%d first_ms=%d repeat_paints=%d repeat_ms=%d hits=%d misses=%d hash_hits=%d hash_misses=%d commands_recorded=%d commands_replayed=%d',
         20000,
         first_ms,
         20,
         repeat_ms,
         stats.hits,
         stats.misses,
+        hashes.hits,
+        hashes.misses,
         stats.commands_recorded,
         stats.commands_replayed,
     ))

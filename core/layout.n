@@ -161,6 +161,22 @@ type layout_cache_t = struct {
 ref<layout_cache_t>? g_layout_cache = null
 ref<layout_key_table_t>? g_layout_key_table = null
 bool g_layout_keys_ready = false
+
+// Monotonic token for one public layout call. Paint uses it to reuse the
+// structural/display-list fingerprint of the tree that was just laid out
+// instead of re-walking the whole tree on every hover/tooltip repaint.
+int g_layout_epoch = 0
+
+fn layout_epoch_begin() {
+    g_layout_epoch += 1
+    if g_layout_epoch < 0 || g_layout_epoch > 2000000000 {
+        g_layout_epoch = 1
+    }
+}
+
+pub fn layout_epoch():int {
+    return g_layout_epoch
+}
 int g_layout_measure_calls = 0
 int g_layout_arrange_calls = 0
 
@@ -3370,6 +3386,7 @@ fn node_t.arrange_impl(self, string path, int x, int y, int w, int h):box_t {
 
 pub fn layout(node_t root, int x, int y, int avail):box_t {
     layout_clear_viewport()
+    layout_epoch_begin()
     layout_cache_begin_layout()
     var fp = layout_subtree_hash(root)
     match layout_root_cache_get(fp, 0, x, y, avail, 0, 0) {
@@ -3389,6 +3406,7 @@ pub fn layout(node_t root, int x, int y, int avail):box_t {
 
 pub fn layout_scrolled(node_t root, int x, int y, int avail, int scroll_y):box_t {
     layout_clear_viewport()
+    layout_epoch_begin()
     layout_cache_begin_layout()
     var fp = layout_subtree_hash(root)
     match layout_root_cache_get(fp, 1, x, y, avail, 0, scroll_y) {
@@ -3413,6 +3431,7 @@ pub fn layout_width(node_t root, int avail):box_t {
 
 pub fn layout_viewport(node_t root, int x, int y, int w, int h):box_t {
     layout_set_viewport(x, y, w, h)
+    layout_epoch_begin()
     layout_cache_begin_layout()
     var fp = layout_subtree_hash(root)
     match layout_root_cache_get(fp, 2, x, y, w, h, 0) {
@@ -3438,6 +3457,7 @@ pub fn layout_scrolled_in_viewport(node_t root, int x, int y, int avail, int scr
     if root.kind == kind_t.OVERLAY || root.kind == kind_t.LAYER {
         return layout_viewport(root, x, y, avail, viewport_h)
     }
+    layout_epoch_begin()
     layout_cache_begin_layout()
     var fp = layout_subtree_hash(root)
     match layout_root_cache_get(fp, 3, x, y, avail, viewport_h, scroll_y) {
