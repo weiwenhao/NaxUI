@@ -38,6 +38,7 @@ pub type canvas_t = interface {
 // while giving multi-card roots enough room to retain common display lists.
 // Slots still evict on collision; there is no unbounded growth or LRU list.
 const PAINT_CACHE_CAPACITY = 128
+const PAINT_HASH_CACHE_CAPACITY = 128
 
 const PAINT_CMD_CLEAR = 1
 const PAINT_CMD_RECT = 2
@@ -64,6 +65,14 @@ pub type paint_cache_stats_t = struct {
     int commands_recorded
     int commands_replayed
     int animated_bypasses
+}
+
+pub type paint_hash_cache_stats_t = struct {
+    int hits
+    int misses
+    int evictions
+    int size
+    int capacity
 }
 
 type paint_cmd_t = struct {
@@ -143,11 +152,28 @@ type paint_cache_t = struct {
     int animated_bypasses
 }
 
+type paint_hash_entry_t = struct {
+    bool valid
+    int revision
+    int epoch
+    int tree_a
+    int tree_b
+}
+
+type paint_hash_cache_t = struct {
+    [paint_hash_entry_t] entries
+    int hits
+    int misses
+    int evictions
+    int size
+}
+
 type paint_recorder_t:canvas_t = struct {
     [paint_cmd_t] commands
 }
 
 ref<paint_cache_t>? g_paint_cache = null
+ref<paint_hash_cache_t>? g_paint_hash_cache = null
 ref<paint_recorder_t>? g_paint_recorder = null
 
 fn paint_cmd_new(int kind):paint_cmd_t {
@@ -500,6 +526,7 @@ fn paint_cache_state():ref<paint_cache_t> {
 
 pub fn reset_paint_cache() {
     g_paint_cache = null
+    g_paint_hash_cache = null
     g_paint_recorder = null
 }
 
@@ -527,6 +554,56 @@ pub fn paint_cache_stats():paint_cache_stats_t {
         commands_replayed: cache.commands_replayed,
         animated_bypasses: cache.animated_bypasses,
     }
+}
+
+fn paint_hash_cache_new():ref<paint_hash_cache_t> {
+    var cache = new paint_hash_cache_t()
+    cache.entries = vec<paint_hash_entry_t>.new(paint_hash_entry_t{
+        valid: false,
+        revision: 0,
+        epoch: 0,
+        tree_a: 0,
+        tree_b: 0,
+    }, PAINT_HASH_CACHE_CAPACITY)
+    return cache
+}
+
+fn paint_hash_cache_state():ref<paint_hash_cache_t> {
+    if g_paint_hash_cache is null {
+        g_paint_hash_cache = paint_hash_cache_new()
+    }
+    return g_paint_hash_cache as ref<paint_hash_cache_t>
+}
+
+pub fn reset_paint_hash_cache() {
+    g_paint_hash_cache = null
+}
+
+pub fn paint_hash_cache_stats():paint_hash_cache_stats_t {
+    if g_paint_hash_cache is null {
+        return paint_hash_cache_stats_t{
+            hits: 0,
+            misses: 0,
+            evictions: 0,
+            size: 0,
+            capacity: PAINT_HASH_CACHE_CAPACITY,
+        }
+    }
+    var cache = g_paint_hash_cache as ref<paint_hash_cache_t>
+    return paint_hash_cache_stats_t{
+        hits: cache.hits,
+        misses: cache.misses,
+        evictions: cache.evictions,
+        size: cache.size,
+        capacity: PAINT_HASH_CACHE_CAPACITY,
+    }
+}
+
+fn paint_hash_slot(int epoch):int {
+    if epoch < 0 {
+        epoch = -epoch
+    }
+    return epoch % PAINT_HASH_CACHE_CAPACITY
 }
 
 fn paint_hash_anim(layout_hash_t h, anim_t? value):layout_hash_t {
@@ -690,6 +767,39 @@ fn paint_box_hash(box_t b):layout_hash_t {
     return layout_box_signature(b)
 }
 
+// A layout epoch identifies the exact tree value that was just laid out.
+// Reusing the full display-list fingerprint for that epoch keeps hover and
+// tooltip repaints from walking the entire node tree again; the arranged box
+// tree carries its own signature and is already O(1) here.
+fn paint_cached_tree_hash(int epoch, node_t n):layout_hash_t {
+    if epoch <= 0 {
+        return paint_subtree_hash(n)
+    }
+    var cache = paint_hash_cache_state()
+    var slot = paint_hash_slot(epoch)
+    var entry = cache.entries[slot]
+    if entry.valid && entry.revision == g_layout_context_revision &&
+       entry.epoch == epoch {
+        cache.hits += 1
+        return layout_hash_t{a: entry.tree_a, b: entry.tree_b}
+    }
+    cache.misses += 1
+    var h = paint_subtree_hash(n)
+    if entry.valid {
+        cache.evictions += 1
+    } else {
+        cache.size += 1
+    }
+    cache.entries[slot] = paint_hash_entry_t{
+        valid: true,
+        revision: g_layout_context_revision,
+        epoch: epoch,
+        tree_a: h.a,
+        tree_b: h.b,
+    }
+    return h
+}
+
 fn paint_hash_chain(layout_hash_t h, [string] chain):layout_hash_t {
     var out = layout_hash_int(h, chain.len())
     for item in chain {
@@ -789,7 +899,7 @@ fn paint_cmd_copy([paint_cmd_t] commands):[paint_cmd_t] {
 }
 
 fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
-                      paint_cache_context_t ctx) {
+                      paint_cache_context_t ctx, int hash_epoch) {
     if n.animations_active_at(at_ms) {
         var cache = paint_cache_state()
         cache.animated_bypasses += 1
@@ -801,7 +911,7 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
         return
     }
 
-    var tree = paint_subtree_hash(n)
+    var tree = paint_cached_tree_hash(hash_epoch, n)
     var box = paint_box_hash(b)
     var context = paint_context_hash(ctx)
     var cache = paint_cache_state()
@@ -1995,18 +2105,28 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
 }
 
 pub fn paint(node_t n, box_t b, canvas_t c) {
-    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1))
+    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1), 0)
 }
 
 pub fn paint_root(node_t n, box_t b, canvas_t c, int w, int h) {
+    paint_root_hashed(n, b, c, w, h, 0)
+}
+
+pub fn paint_root_hashed(node_t n, box_t b, canvas_t c, int w, int h,
+                         int hash_epoch) {
     c.clear(w, h, paper())
-    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1))
+    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1), hash_epoch)
 }
 
 pub fn paint_root_viewport(node_t n, box_t b, canvas_t c, int w, int h, int x, int y, int vw, int vh) {
+    paint_root_viewport_hashed(n, b, c, w, h, x, y, vw, vh, 0)
+}
+
+pub fn paint_root_viewport_hashed(node_t n, box_t b, canvas_t c, int w, int h,
+                                  int x, int y, int vw, int vh, int hash_epoch) {
     c.clear(w, h, paper())
     c.push_clip(x, y, vw, vh)
-    paint_display_list(n, b, c, now_ms(), paint_context(true, x, y, vw, vh, [], '', '', '', -1))
+    paint_display_list(n, b, c, now_ms(), paint_context(true, x, y, vw, vh, [], '', '', '', -1), hash_epoch)
     c.pop_clip()
 }
 
@@ -2021,6 +2141,12 @@ pub type scrollbar_paint_state_t = struct {
 pub fn paint_root_viewport_state(node_t n, box_t b, canvas_t c, int w, int h,
                                  int x, int y, int vw, int vh,
                                  scrollbar_paint_state_t scrollbar) {
+    paint_root_viewport_state_hashed(n, b, c, w, h, x, y, vw, vh, 0, scrollbar)
+}
+
+pub fn paint_root_viewport_state_hashed(node_t n, box_t b, canvas_t c, int w, int h,
+                                        int x, int y, int vw, int vh, int hash_epoch,
+                                        scrollbar_paint_state_t scrollbar) {
     c.clear(w, h, paper())
     c.push_clip(x, y, vw, vh)
     paint_display_list(
@@ -2040,6 +2166,7 @@ pub fn paint_root_viewport_state(node_t n, box_t b, canvas_t c, int w, int h,
             scrollbar.rating_hover,
             scrollbar.rating_preview,
         ),
+        hash_epoch,
     )
     c.pop_clip()
 }
@@ -2055,6 +2182,7 @@ pub fn paint_tooltip(string text, box_t trigger, canvas_t c, int w, int h, int v
         c,
         now_ms(),
         paint_context(true, vx, vy, vw, vh, [], '', '', '', -1),
+        0,
     )
     c.pop_clip()
 }
