@@ -2327,20 +2327,10 @@ fn markdown_children_html(ui.node_t n, string path,
     return out
 }
 
-fn render_markdown(ui.node_t n, string path, ref<style_buffer_t> styles):string {
-    if n.markdown_role == 'list-marker' {
-        // Native uses this marker child; semantic list markup supplies its own.
-        return ''
-    }
-
-    if n.markdown_role == 'document' {
-        var out = '<article class="nax-markdown"' + data_attrs(n, path) + a11y_attrs(n) +
-                  ' style="' + container_css(n, 'column') +
-                  motion_css(n, path, styles) + '">'
-        out += markdown_children_html(n, path, styles)
-        return out + '</article>'
-    }
-
+// Leaf-only roles are rendered whole. Keeping each role in its own small
+// function keeps the recursive Markdown render frames small enough for deeply
+// nested blockquotes on the arm64 macOS stack.
+fn markdown_leaf_html(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     if n.markdown_role == 'heading' {
         var level = n.markdown_level
         if level < 1 { level = 1 }
@@ -2357,12 +2347,28 @@ fn render_markdown(ui.node_t n, string path, ref<style_buffer_t> styles):string 
         return out + '</p>'
     }
 
-    if n.markdown_role == 'blockquote' {
-        var out = '<blockquote class="nax-markdown-block nax-markdown-blockquote"' +
-                  data_attrs(n, path) + a11y_attrs(n) + ' style="' + box_css(n) +
+    if n.markdown_role == 'code-block' {
+        var out = '<pre class="nax-markdown-block nax-markdown-code-block"' +
+                  data_attrs(n, path) + a11y_attrs(n) + ' style="' + text_css(n) +
                   motion_css(n, path, styles) + '">'
-        out += markdown_children_html(n, path, styles)
-        return out + '</blockquote>'
+        out += '<code class="nax-markdown-code">' + escape(n.text) + '</code></pre>'
+        return out
+    }
+
+    return ''
+}
+
+fn markdown_container_open(ui.node_t n, string path, ref<style_buffer_t> styles):string {
+    if n.markdown_role == 'document' {
+        return '<article class="nax-markdown"' + data_attrs(n, path) + a11y_attrs(n) +
+               ' style="' + container_css(n, 'column') +
+               motion_css(n, path, styles) + '">'
+    }
+
+    if n.markdown_role == 'blockquote' {
+        return '<blockquote class="nax-markdown-block nax-markdown-blockquote"' +
+               data_attrs(n, path) + a11y_attrs(n) + ' style="' + box_css(n) +
+               motion_css(n, path, styles) + '">'
     }
 
     if n.markdown_role == 'list' {
@@ -2374,36 +2380,63 @@ fn render_markdown(ui.node_t n, string path, ref<style_buffer_t> styles):string 
         if n.markdown_ordered && n.markdown_start > 1 {
             out += ' start="' + fmt.sprintf('%d', n.markdown_start) + '"'
         }
-        out += '>'
-        out += markdown_children_html(n, path, styles)
-        return out + '</' + tag + '>'
+        return out + '>'
     }
 
     if n.markdown_role == 'list-item' {
-        var out = '<li class="nax-markdown-list-item"' + data_attrs(n, path) +
-                  a11y_attrs(n) + ' style="' + box_css(n) +
-                  motion_css(n, path, styles) + '">'
-        out += markdown_children_html(n, path, styles)
-        return out + '</li>'
+        return '<li class="nax-markdown-list-item"' + data_attrs(n, path) +
+               a11y_attrs(n) + ' style="' + box_css(n) +
+               motion_css(n, path, styles) + '">'
     }
 
     if n.markdown_role == 'list-item-content' {
-        var out = '<div class="nax-markdown-list-content"' + data_attrs(n, path) +
-                  a11y_attrs(n) + ' style="' + box_css(n) +
-                  motion_css(n, path, styles) + '">'
-        out += markdown_children_html(n, path, styles)
-        return out + '</div>'
-    }
-
-    if n.markdown_role == 'code-block' {
-        var out = '<pre class="nax-markdown-block nax-markdown-code-block"' +
-                  data_attrs(n, path) + a11y_attrs(n) + ' style="' + text_css(n) +
-                  motion_css(n, path, styles) + '">'
-        out += '<code class="nax-markdown-code">' + escape(n.text) + '</code></pre>'
-        return out
+        return '<div class="nax-markdown-list-content"' + data_attrs(n, path) +
+               a11y_attrs(n) + ' style="' + box_css(n) +
+               motion_css(n, path, styles) + '">'
     }
 
     return ''
+}
+
+fn markdown_container_close(ui.node_t n):string {
+    if n.markdown_role == 'document' {
+        return '</article>'
+    }
+    if n.markdown_role == 'blockquote' {
+        return '</blockquote>'
+    }
+    if n.markdown_role == 'list' {
+        if n.markdown_ordered {
+            return '</ol>'
+        }
+        return '</ul>'
+    }
+    if n.markdown_role == 'list-item' {
+        return '</li>'
+    }
+    if n.markdown_role == 'list-item-content' {
+        return '</div>'
+    }
+    return ''
+}
+
+fn render_markdown(ui.node_t n, string path, ref<style_buffer_t> styles):string {
+    if n.markdown_role == 'list-marker' {
+        // Native uses this marker child; semantic list markup supplies its own.
+        return ''
+    }
+    var leaf = markdown_leaf_html(n, path, styles)
+    if leaf.len() > 0 {
+        return leaf
+    }
+    var open = markdown_container_open(n, path, styles)
+    if open.len() == 0 {
+        return ''
+    }
+    var out = open
+    out += markdown_children_html(n, path, styles)
+    out += markdown_container_close(n)
+    return out
 }
 
 // One glyph table drives both backends: the core strokes the same segments on
