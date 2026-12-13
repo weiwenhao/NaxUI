@@ -943,6 +943,10 @@ fn a11y_role(ui.node_t n):string {
     if n.a11y_role.len() > 0 {
         return n.a11y_role
     }
+    var descriptor = ui.widget_desc(n.kind)
+    if descriptor.registered {
+        return descriptor.role
+    }
     var kind_role = match n.kind {
         ui.kind_t.GRID -> 'grid'
         ui.kind_t.PROGRESS -> 'progressbar'
