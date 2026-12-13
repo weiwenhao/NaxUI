@@ -7693,6 +7693,20 @@ pub fn dispatch_focus_change(node_t previous_root, string previous_path,
     }
 }
 
+// Window-level focus loss is not a focus transition: keep the explicit focus
+// path so keyboard/IME routing can resume, but fire its blur callback once.
+// Native hosts latch the returned state until the window is reactivated.
+pub fn dispatch_window_focus_loss(node_t root, string focus_path,
+                                  bool already_lost):bool {
+    if already_lost {
+        return true
+    }
+    if focus_path.len() > 0 {
+        dispatch(root, event_t.blur(blur_ev_t{path: focus_path}))
+    }
+    return true
+}
+
 fn dispatch_key_target(node_t root, string focus_path, string explicit_path,
                        event_t ev) {
     var target = explicit_path

@@ -1788,6 +1788,7 @@ type run_window_t = struct {
     string visible_tooltip
     [ui.scroll_offset_t] scroll_offsets
     ui.pointer_capture_t pointer_capture = ui.pointer_capture()
+    bool window_blurred
 }
 
 fn apply_saved_scroll_offsets(ui.node_t root, [ui.scroll_offset_t] offsets):ui.node_t {
@@ -2838,6 +2839,7 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
         return
     }
     if ev == desktop.ACTIVATE_EVENT {
+        w.window_blurred = false
         nu_window_focus(w.state.id)
         if desktop.handle_activate_event() {
             rebuild_window(w)
@@ -3048,6 +3050,9 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
                 w.pointer_y,
             )
         }
+        w.window_blurred = ui.dispatch_window_focus_loss(
+            w.root, w.state.focus, w.window_blurred,
+        )
         ui.toast_pause_hover(w.root, [], ui.now_ms())
         dispatch_hover_transition(w.root, w.hover, [], w.pointer_x, w.pointer_y)
         w.hover = []
@@ -3234,6 +3239,7 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
 }
 
 fn handle_window_pointer_press(ref<run_window_t> w) {
+    w.window_blurred = false
     var px = nu_event_x()
     var py = nu_event_y()
     var shift_click = nu_event_shift() == 1
@@ -3556,6 +3562,7 @@ fn handle_window_pointer_press(ref<run_window_t> w) {
 }
 
 fn handle_window_key_up(ref<run_window_t> w) {
+    w.window_blurred = false
     var key = nu_event_key()
     if key == 32 {
         w.space_key_seen = false
@@ -3592,6 +3599,7 @@ fn handle_window_key_up(ref<run_window_t> w) {
 }
 
 fn handle_window_key(ref<run_window_t> w) {
+    w.window_blurred = false
     w.focus_from_keyboard = true
     var key = nu_event_key()
     if key == 32 {

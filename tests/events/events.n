@@ -447,6 +447,67 @@ test 'focus transition dispatches blur then focus against both trees' {
     testing.assert(ui.event_path(ui.blur('0.0')) == '0.0')
 }
 
+test 'window focus loss blurs once and preserves explicit focus' {
+    var blurs = ui.signal<int>(0)
+    var cancels = ui.signal<int>(0)
+    var keys = ui.signal<int>(0)
+    var root = ui.column().with_children([
+        ui.button('target')
+            .on_blur(fn() {
+                blurs.set(blurs.get() + 1)
+            })
+            .on_pointer_cancel(fn(ui.pointer_lifecycle_ev_t p) {
+                cancels.set(cancels.get() + 1)
+            })
+            .on_key_down(fn(ui.key_ev_t k) {
+                keys.set(keys.get() + 1)
+            }),
+    ])
+
+    var capture = ui.dispatch_pointer(
+        root,
+        ui.pointer_capture(),
+        1,
+        ui.pointer_down('0.0', 10, 10, 0, false, false, false, false),
+    )
+    ui.dispatch_pointer(
+        root,
+        capture,
+        1,
+        ui.pointer_cancel('0.0', 10, 10, -1, false, false, false, false),
+    )
+
+    var lost = ui.dispatch_window_focus_loss(root, '0.0', false)
+    testing.assert(lost)
+    testing.assert(blurs.get() == 1)
+    testing.assert(cancels.get() == 1)
+
+    // Repeated platform blur notifications while the same window stays
+    // inactive must not replay the callback.
+    lost = ui.dispatch_window_focus_loss(root, '0.0', lost)
+    testing.assert(lost)
+    testing.assert(blurs.get() == 1)
+
+    // Native clears the latch on the first interaction after reactivation.
+    lost = false
+    ui.dispatch_focused(root, '0.0', ui.key_down_plain('', 75))
+    testing.assert(keys.get() == 1)
+    testing.assert(!lost)
+}
+
+test 'window focus loss without explicit focus only latches state' {
+    var blurs = ui.signal<int>(0)
+    var root = ui.button('target').on_blur(fn() {
+        blurs.set(blurs.get() + 1)
+    })
+
+    var lost = ui.dispatch_window_focus_loss(root, '', false)
+    testing.assert(lost)
+    testing.assert(blurs.get() == 0)
+    testing.assert(ui.dispatch_window_focus_loss(root, '', lost))
+    testing.assert(blurs.get() == 0)
+}
+
 test 'disabled ancestors skip their handlers but keep the child chain' {
     var captures = ui.signal<int>(0)
     var locals = ui.signal<int>(0)
