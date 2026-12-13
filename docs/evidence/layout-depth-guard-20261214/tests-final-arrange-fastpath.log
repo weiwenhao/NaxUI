@@ -1,0 +1,22 @@
+Host: Ubuntu 24.04, Linux x86_64
+Toolchain: pinned Nax weekly.2026.50 / f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+Command:
+  export NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src
+  ./scripts/test-nax.sh tests/tests.n
+  ./scripts/test-nax.sh tests/layout_primitives/layout_primitives.n \
+    tests/overlays/overlays.n tests/rtl_transform/rtl_transform.n \
+    tests/tooltip/tooltip.n tests/markdown/markdown.n \
+    tests/controls_wave1/controls_wave1.n
+
+tests/tests.n: All 90 tests passed.
+  Test [56/90] tracked layout rehashes ancestors in a deep tree ... OK
+  Test [57/90] layout depth guard fails closed before stack exhaustion ... OK
+layout_primitives/layout_primitives.n: All 21 tests passed.
+overlays/overlays.n: All 20 tests passed.
+rtl_transform/rtl_transform.n: All 13 tests passed.
+tooltip/tooltip.n: All 10 tests passed.
+markdown/markdown.n: All 14 tests passed.
+  Test [12/14] deep Markdown inside layout containers does not exhaust the render stack ... OK
+controls_wave1/controls_wave1.n: All 13 tests passed.
+
+Both shell runs exited 0. stderr was empty for every suite.

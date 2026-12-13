@@ -4112,7 +4112,12 @@ fn node_t.arrange_dispatch(*self, string path, int x, int y, int w, int h):box_t
     }
     if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD || self.kind == kind_t.RADIO_GROUP {
         return self.arrange_column(path, x, y, w, h)
-    } else if self.kind == kind_t.ROW {
+    }
+    return (*self).arrange_dispatch_other(path, x, y, w, h)
+}
+
+fn node_t.arrange_dispatch_other(self, string path, int x, int y, int w, int h):box_t {
+    if self.kind == kind_t.ROW {
         if self.style.wrap {
             return self.arrange_row_wrap(path, x, y, w, h)
         } else {

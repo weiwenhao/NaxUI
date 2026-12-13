@@ -1,6 +1,6 @@
 # Layout depth guard evidence (2026-12-14)
 
-Base: `main` / `30d9ae2` (including #101, #107), plus the deep-frame
+Base: `main` / `7e6384c` (including #101, #105, #107), plus the deep-frame
 reduction from `f9c47ee`.
 
 Toolchain: pinned Nax `weekly.2026.50`,
@@ -20,10 +20,10 @@ pass at depth 22 and a real `SIGSEGV` at depth 23/24 with a worst path of about
 it would fail closed for ordinary deep layouts. This branch also applies the
 deep-frame reduction in
 `docs/evidence/linux-layout-frame-opt-20261214/README.md`, which lowers the
-common nested-column recursive cost from about 100,960 B to 31,088 B per
-level (69.2% lower). At 64 levels that is about 1.99 MiB of recursive frame
-work, below the previously measured arm64 stack budget while leaving headroom
-for the test harness and caller frames.
+common nested-column measure cost from about 100,960 B to 31,088 B per level
+(69.2% lower), and converts the recursive arrange chain to pointer receivers.
+Measure and arrange are separate passes, so their stack usage does not add
+within one traversal.
 
 When the limit is reached, layout stops before another recursive frame is
 entered, marks the failure, returns an empty box, and does not cache the
@@ -50,6 +50,42 @@ node root-cache benchmark in line with the previous recursive implementation.
 The walk remains exact: full fingerprints still populate every path-table node,
 dirty fingerprints still count incremental nodes, and the 48-deep tracked test
 now completes before the 63/64-level guard assertions.
+
+## Arrange fast path and arm64 frame budget
+
+The same macOS failure exposed a second stack cost. Although measure was
+reduced, every nested column still paid the generic `arrange_dispatch` frame
+(70,064 B before this follow-up) before entering `arrange_column`. This branch
+adds a small column/card fast path in `arrange_dispatch` and moves the remaining
+kind branches to `arrange_dispatch_other`. The fast path is entered before any
+layout work, so deep column, row, and grid chains no longer reserve the generic
+dispatch frame.
+
+Generated arm64 object frames at the final branch change (pinned Nax
+`weekly.2026.50`, `--target darwin_arm64`) are:
+
+| Function | arm64 frame |
+|---|---:|
+| `node_t.arrange` | 880 B |
+| `node_t.arrange_body` | 3,760 B |
+| `node_t.arrange_impl` | 8,672 B |
+| `node_t.arrange_dispatch` | 8,704 B |
+| `node_t.arrange_dispatch_other` | 4,256 B |
+| `node_t.arrange_column` | 53,728 B |
+| `node_t.arrange_row` | 61,488 B |
+| `node_t.arrange_row_wrap` | 47,408 B |
+| `node_t.arrange_grid` | 61,376 B |
+| `node_t.arrange_table` | 25,904 B |
+| `node_t.arrange_modal` | 4,912 B |
+| `node_t.arrange_popover` | 9,920 B |
+| `node_t.arrange_overlay` | 21,792 B |
+
+The common nested-column path is
+`880 + 3,760 + 8,672 + 8,704 + 53,728 = 75,744 B/level`. The heaviest measured
+recursive row/grid path is about `87,648 B/level`. At the 64-level guard this
+is about 4.62 MiB for columns and 5.35 MiB for rows/grids, below the previously
+recorded 8,176 KiB main-thread budget. This is a static arm64 object measurement,
+not a macOS runtime claim; the real arm64 Aqua rerun remains the gate.
 
 ## Commands and results
 
@@ -84,11 +120,18 @@ bash scripts/test-nax.sh \
   The 20k-node layout benchmark measured `first_ms=741`, `repeat_ms=568`,
   `root_hits=20`, `root_misses=1`, `measure_calls=40001`,
   `arrange_calls=20001`.
+- Arrange fast-path rerun after the final change:
+  `tests/tests.n` **All 90 tests passed**; `layout_primitives` **All 21 tests
+  passed**; `overlays` **All 20 tests passed**; `rtl_transform` **All 13 tests
+  passed**; `tooltip` **All 10 tests passed**; `markdown` **All 14 tests
+  passed**; `controls_wave1` **All 13 tests passed**. Every run exited 0 with
+  empty stderr.
 
 Raw logs:
 
 - [`tests-final-iterative.log`](tests-final-iterative.log)
 - [`tests-final.log`](tests-final.log)
+- [`tests-final-arrange-fastpath.log`](tests-final-arrange-fastpath.log)
 - [`targeted.log`](targeted.log)
 
 ## Scope and residual
