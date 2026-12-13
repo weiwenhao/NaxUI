@@ -144,6 +144,20 @@ EOF
         done <"$expected_speech"
     }
 
+    verify_speech_count() {
+        local label="$1"
+        local expected="$2"
+        local wanted="$3"
+        local count
+        count="$(grep -Fc "SPEECH OUTPUT: '$expected'" "$orca_log" || true)"
+        if [[ "$count" == "$wanted" ]]; then
+            record_pass "orca-speech-count-$label" "$expected occurred $count time(s)"
+        else
+            record_fail "orca-speech-count-$label" \
+                "$expected occurred $count time(s), expected $wanted"
+        fi
+    }
+
     verify_announcement() {
         local label="$1"
         local role="$2"
@@ -222,6 +236,61 @@ with open(sys.argv[1], encoding="utf-8") as handle:
     root = json.load(handle)
 sys.exit(0 if any(node.get("label") == sys.argv[2] for node in walk(root)) else 1)
 PY
+    }
+
+    json_count_role_label() {
+        local json="$1"
+        local wanted_role="$2"
+        local wanted_label="$3"
+        local wanted_count="$4"
+        local count
+        count="$(python3 - "$json" "$wanted_role" "$wanted_label" <<'PY'
+import json
+import sys
+
+def walk(node):
+    yield node
+    for child in node.get("children", []):
+        yield from walk(child)
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    root = json.load(handle)
+print(sum(
+    1
+    for node in walk(root)
+    if str(node.get("role", "")) == sys.argv[2]
+    and str(node.get("label", "")) == sys.argv[3]
+))
+PY
+)"
+        [[ "$count" == "$wanted_count" ]]
+    }
+
+    json_live_region_count() {
+        local json="$1"
+        local wanted_label="$2"
+        local wanted_count="$3"
+        local count
+        count="$(python3 - "$json" "$wanted_label" <<'PY'
+import json
+import sys
+
+def walk(node):
+    yield node
+    for child in node.get("children", []):
+        yield from walk(child)
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    root = json.load(handle)
+print(sum(
+    1
+    for node in walk(root)
+    if str(node.get("label", "")) == sys.argv[2]
+    and bool(node.get("liveRegion", False))
+))
+PY
+)"
+        [[ "$count" == "$wanted_count" ]]
     }
 
     json_status_contains() {
@@ -587,6 +656,40 @@ PY
             send_keys tab
             probe_focus open-menu "Open menu" focused
             expect_speech "open-menu" "Open menu push button."
+            send_keys enter
+            sleep 2
+            snapshot_json popover-open
+            if json_status_contains "$out/a11y-popover-open.json" "popover=open"; then
+                record_pass "overlay-popover-open" "popover=open"
+            else
+                record_fail "overlay-popover-open" "Enter did not open popover"
+            fi
+            if json_count_role_label "$out/a11y-popover-open.json" dialog Popover 1; then
+                record_pass "overlay-popover-role" "dialog label='Popover'"
+            else
+                record_fail "overlay-popover-role" \
+                    "open popover is missing dialog label='Popover'"
+            fi
+            if json_count_role_label "$out/a11y-popover-open.json" button "Duplicate item" 1; then
+                record_pass "overlay-popover-item" "button label='Duplicate item'"
+            else
+                record_fail "overlay-popover-item" "popover item is missing from tree"
+            fi
+            sleep 3
+            send_keys escape
+            sleep 2
+            snapshot_json popover-escape
+            if json_status_contains "$out/a11y-popover-escape.json" "popover=closed"; then
+                record_pass "overlay-popover-escape" "Escape closed popover"
+            else
+                record_fail "overlay-popover-escape" "Escape did not close popover"
+            fi
+            if json_count_role_label "$out/a11y-popover-escape.json" dialog Popover 0; then
+                record_pass "overlay-popover-close-pruned" "closed popover absent from tree"
+            else
+                record_fail "overlay-popover-close-pruned" \
+                    "closed popover remains in AT-SPI tree"
+            fi
             send_keys tab
             probe_focus scrolled-menu "Scrolled menu" focused
             send_keys tab
@@ -608,7 +711,11 @@ PY
             else
                 record_fail "overlay-dialog-focus" "focus did not move into dialog"
             fi
-            expect_speech "dialog-save" "Save dialog push button."
+            # Orca announces the dialog container and its description before
+            # the focused child; the focused Save button is already asserted
+            # through AT-SPI above, so do not require a duplicate Save speech
+            # event that Orca can coalesce with the dialog announcement.
+            expect_speech "dialog-announced" "Overlay lab dialog dialog"
             send_keys tab
             sleep 1
             probe_focus dialog-cancel "Cancel dialog" focused
@@ -627,6 +734,12 @@ PY
             else
                 record_fail "overlay-dialog-escape" "Escape did not close dialog"
             fi
+            if json_count_role_label "$out/a11y-dialog-escape.json" dialog "Overlay lab dialog" 0; then
+                record_pass "overlay-dialog-close-pruned" "closed dialog absent from tree"
+            else
+                record_fail "overlay-dialog-close-pruned" \
+                    "closed dialog remains in AT-SPI tree"
+            fi
 
             send_keys tab
             sleep 1
@@ -639,7 +752,41 @@ PY
             else
                 record_fail "overlay-toast-open" "Enter did not open toast"
             fi
+            if json_count_role_label "$out/a11y-toast-open.json" status "Draft saved" 1; then
+                record_pass "overlay-toast-role" "status label='Draft saved'"
+            else
+                record_fail "overlay-toast-role" "toast status node is missing"
+            fi
+            if json_live_region_count "$out/a11y-toast-open.json" "Draft saved" 1; then
+                record_pass "overlay-toast-live-region" "Draft saved liveRegion=true"
+            else
+                record_fail "overlay-toast-live-region" \
+                    "Draft saved is not exposed as a live region"
+            fi
             expect_speech "toast-announcement" "Draft saved"
+            if python3 "$root/tests/smoke/atspi_action_probe.py" \
+                    "$title" "push button" Dismiss --expect-removed \
+                    >"$out/atspi-toast-dismiss.log" 2>&1; then
+                cat "$out/atspi-toast-dismiss.log"
+                record_pass "overlay-toast-dismiss" "AT-SPI Dismiss action removed toast"
+            else
+                cat "$out/atspi-toast-dismiss.log"
+                record_fail "overlay-toast-dismiss" \
+                    "AT-SPI Dismiss action did not remove toast"
+            fi
+            sleep 1
+            snapshot_json toast-closed
+            if json_status_contains "$out/a11y-toast-closed.json" "toast=closed"; then
+                record_pass "overlay-toast-closed-state" "toast=closed"
+            else
+                record_fail "overlay-toast-closed-state" "toast model is still open"
+            fi
+            if json_count_role_label "$out/a11y-toast-closed.json" status "Draft saved" 0; then
+                record_pass "overlay-toast-close-pruned" "closed toast absent from tree"
+            else
+                record_fail "overlay-toast-close-pruned" \
+                    "closed toast remains in AT-SPI tree"
+            fi
             ;;
 
         widgets)
@@ -679,6 +826,9 @@ PY
     sleep 10
     stop_orca
     verify_speech
+    if [[ "$scenario" == "overlay" ]]; then
+        verify_speech_count "toast-announcement" "Draft saved" 1
+    fi
     if [[ "$scenario" == "form" ]]; then
         # Speech-prefix checks alone can accidentally match a later focus
         # utterance. Assert the actual ATK notification events that carry the
