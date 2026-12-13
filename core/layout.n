@@ -988,15 +988,85 @@ fn layout_root_signature(node_t root):layout_hash_t {
     return h
 }
 
-fn layout_subtree_hash(node_t n):layout_hash_t {
-    var h = layout_node_hash(n)
-    h = layout_hash_int(h, n.children.len())
-    var i = 0
-    for i < n.children.len() {
-        h = layout_hash_child(h, i, layout_subtree_hash(n.children[i]))
-        i += 1
+// Fingerprint walks are used on arbitrary user trees, including trees that
+// are deeper than the layout recursion guard. Keep them off the call stack:
+// recursive full/dirty walks can exhaust the stack before layout has a chance
+// to fail closed, especially on the smaller macOS worker stacks.
+// mode 0: structural hash only, no path table or counters
+// mode 1: full tracked fingerprint, record every node when scope is present
+// mode 2: dirty-subtree fingerprint, always record and count incremental nodes
+fn layout_fingerprint_walk(node_t root, string root_path, string scope, int mode):layout_hash_t {
+    var nodes = vec<node_t>.cap_of(16)
+    var paths = vec<string>.cap_of(16)
+    var nexts = vec<int>.cap_of(16)
+    var hashes = vec<layout_hash_t>.cap_of(16)
+    var root_hash = layout_node_hash(root)
+    root_hash = layout_hash_int(root_hash, root.children.len())
+    nodes.push(root)
+    paths.push(root_path)
+    nexts.push(0)
+    hashes.push(root_hash)
+    var depth = 1
+    var result = layout_hash_new()
+    for depth > 0 {
+        var top = depth - 1
+        if nexts[top] < nodes[top].children.len() {
+            var child_index = nexts[top]
+            nexts[top] = child_index + 1
+            var child_path = ''
+            if mode != 0 {
+                child_path = paths[top] + '.' + decimal(child_index)
+            }
+            var child = nodes[top].children[child_index]
+            var child_hash = layout_node_hash(child)
+            child_hash = layout_hash_int(child_hash, child.children.len())
+            if depth < nodes.len() {
+                nodes[depth] = child
+                paths[depth] = child_path
+                nexts[depth] = 0
+                hashes[depth] = child_hash
+            } else {
+                nodes.push(child)
+                paths.push(child_path)
+                nexts.push(0)
+                hashes.push(child_hash)
+            }
+            depth += 1
+        } else {
+            var record = mode == 2 || (mode == 1 && scope.len() > 0)
+            if record {
+                if !layout_path_put_raw(
+                    scope,
+                    paths[top],
+                    hashes[top],
+                    nodes[top].children.len(),
+                ) {
+                    g_layout_path_table_failed = true
+                }
+                if mode == 2 {
+                    g_layout_fingerprint_incremental_nodes += 1
+                } else {
+                    g_layout_fingerprint_full_nodes += 1
+                }
+            }
+            var finished = hashes[top]
+            depth -= 1
+            if depth == 0 {
+                result = finished
+            } else {
+                hashes[depth - 1] = layout_hash_child(
+                    hashes[depth - 1],
+                    nexts[depth - 1] - 1,
+                    finished,
+                )
+            }
+        }
     }
-    return h
+    return result
+}
+
+fn layout_subtree_hash(node_t n):layout_hash_t {
+    return layout_fingerprint_walk(n, '', '', 0)
 }
 
 fn layout_valid_path(string path):bool {
@@ -1023,37 +1093,11 @@ fn layout_valid_path(string path):bool {
 }
 
 fn layout_fingerprint_full(node_t n, string path, string scope):layout_hash_t {
-    var h = layout_node_hash(n)
-    h = layout_hash_int(h, n.children.len())
-    var i = 0
-    for i < n.children.len() {
-        var child_path = path + '.' + decimal(i)
-        h = layout_hash_child(h, i, layout_fingerprint_full(n.children[i], child_path, scope))
-        i += 1
-    }
-    if scope.len() > 0 {
-        if !layout_path_put_raw(scope, path, h, n.children.len()) {
-            g_layout_path_table_failed = true
-        }
-        g_layout_fingerprint_full_nodes += 1
-    }
-    return h
+    return layout_fingerprint_walk(n, path, scope, 1)
 }
 
 fn layout_fingerprint_dirty(node_t n, string path, string scope):layout_hash_t {
-    var h = layout_node_hash(n)
-    h = layout_hash_int(h, n.children.len())
-    var i = 0
-    for i < n.children.len() {
-        var child_path = path + '.' + decimal(i)
-        h = layout_hash_child(h, i, layout_fingerprint_dirty(n.children[i], child_path, scope))
-        i += 1
-    }
-    if !layout_path_put_raw(scope, path, h, n.children.len()) {
-        g_layout_path_table_failed = true
-    }
-    g_layout_fingerprint_incremental_nodes += 1
-    return h
+    return layout_fingerprint_walk(n, path, scope, 2)
 }
 
 fn layout_fingerprint_ancestor(node_t root, string path, string scope):layout_hash_t? {
@@ -3027,7 +3071,7 @@ fn node_baseline_offset(node_t c, int box_h):int {
     return pad.top + ascent
 }
 
-fn node_t.arrange_absolute(self, string path, int px, int py, int pw, int ph):box_t {
+fn node_t.arrange_absolute(*self, string path, int px, int py, int pw, int ph):box_t {
     var ms = self.measure(pw)
     var w = clamp_dim(ms.w, self.style.min_width, self.style.max_width)
     var h = clamp_dim(ms.h, self.style.min_height, self.style.max_height)
@@ -3060,11 +3104,11 @@ fn node_t.arrange_absolute(self, string path, int px, int py, int pw, int ph):bo
         if self.style.height < 0 && top >= 0 && bottom >= 0 {
             h = clamp_dim(ph - top - bottom, self.style.min_height, self.style.max_height)
         }
-        if aspect_on(self) && !(self.style.width >= 0 && self.style.height >= 0) {
+        if aspect_on(*self) && !(self.style.width >= 0 && self.style.height >= 0) {
             if width_known && !height_known {
-                h = aspect_height_for(self, w, h)
+                h = aspect_height_for(*self, w, h)
             } else if height_known && !width_known {
-                w = aspect_width_for(self, h, w)
+                w = aspect_width_for(*self, h, w)
             }
         }
         x = px
@@ -3083,9 +3127,9 @@ fn node_t.arrange_absolute(self, string path, int px, int py, int pw, int ph):bo
     return self.arrange(path, x, y, w, h)
 }
 
-fn node_t.arrange_column(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -3163,7 +3207,7 @@ fn node_t.arrange_column(self, string path, int x, int y, int w, int h):box_t {
             idx += 1
             continue
         }
-        var margin = resolved_margins(c)
+        var margin = c.margins()
         var effective = child_align(self.style.align, c.style.align_set, c.style.align)
         var child_w = widths[flow_idx]
         var child_x = align_x_dir(effective, cx + margin.left,
@@ -3193,9 +3237,9 @@ fn node_t.arrange_column(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_row(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -3217,7 +3261,7 @@ fn node_t.arrange_row(self, string path, int x, int y, int w, int h):box_t {
             continue
         }
         var ms = c.measure(cw)
-        var margin = resolved_margins(c)
+        var margin = c.margins()
         var base_w = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var base_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
         widths.push(base_w)
@@ -3298,7 +3342,7 @@ fn node_t.arrange_row(self, string path, int x, int y, int w, int h):box_t {
         } else if c.style.stretch && child_h == ch {
             child_y = cy
         }
-        var margin = resolved_margins(c)
+        var margin = c.margins()
         var child_x = cx + offset + margin.left + h_offset
         if self.resolved_direction == direction_t.RTL {
             child_x = cx + cw - offset - margin.right - widths[flow_idx] + h_offset
@@ -3313,9 +3357,9 @@ fn node_t.arrange_row(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_row_wrap(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_row_wrap(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -3337,7 +3381,7 @@ fn node_t.arrange_row_wrap(self, string path, int x, int y, int w, int h):box_t 
             continue
         }
         var ms = c.measure(cw)
-        var margin = resolved_margins(c)
+        var margin = c.margins()
         var bw = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
         if line_w > 0 && line_w + gap + margin.left + bw + margin.right > cw {
@@ -3440,7 +3484,7 @@ fn node_t.arrange_row_wrap(self, string path, int x, int y, int w, int h):box_t 
                 child_y = cy + line_y + line_baseline - base_offsets[i]
             }
             var child_path = path + '.' + decimal(child_idx)
-            var margin = resolved_margins(c)
+            var margin = c.margins()
             var child_x = cx + offset + margin.left
             if self.resolved_direction == direction_t.RTL {
                 child_x = cx + cw - offset - margin.right - widths[i]
@@ -3456,16 +3500,16 @@ fn node_t.arrange_row_wrap(self, string path, int x, int y, int w, int h):box_t 
     return b
 }
 
-fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_grid(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
     var ch = h - pad.top - pad.bottom
     if cw < 0 { cw = 0 }
     if ch < 0 { ch = 0 }
-    var cols = grid_columns(self)
+    var cols = grid_columns(*self)
     var gap = self.style.gap
     var children = self.children
     var flow_count = 0
@@ -3486,7 +3530,7 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
         }
         var ms = c.measure(cw)
         measures.push(ms)
-        var margin = resolved_margins(c)
+        var margin = c.margins()
         var bw = clamp_dim(ms.w, c.style.min_width, c.style.max_width) + margin.left + margin.right
         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
         if bw > col_w { col_w = bw }
@@ -3567,7 +3611,7 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
         if self.style.scroll && self.style.scroll_y > 0 {
             cell_y -= self.style.scroll_y
         }
-        var margin = resolved_margins(c)
+        var margin = c.margins()
         var cell_avail = share - margin.left - margin.right
         if cell_avail < 0 { cell_avail = 0 }
         var child_w = clamp_dim(measures[idx].w, c.style.min_width, c.style.max_width)
@@ -3601,11 +3645,11 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.stamp_box(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.stamp_box(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: []}
     b.rtl = self.resolved_direction == direction_t.RTL
     b.text_rtl = self.resolved_text_direction == direction_t.RTL
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     b.padding_left = pad.left
     b.padding_right = pad.right
     b.padding_top = pad.top
@@ -3613,9 +3657,9 @@ fn node_t.stamp_box(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_tabs(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_tabs(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -3627,7 +3671,7 @@ fn node_t.arrange_tabs(self, string path, int x, int y, int w, int h):box_t {
     var panel_y = cy + header_h + panel_gap
     var panel_h = ch - header_h - panel_gap
     if panel_h < 0 { panel_h = 0 }
-    var selected = active_tab_index(self)
+    var selected = active_tab_index(*self)
     var kids = vec<box_t>.cap_of(self.children.len())
     var offset = 0
     var tab_index = 0
@@ -3658,17 +3702,17 @@ fn node_t.arrange_tabs(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_table(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_table(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
     if cw < 0 { cw = 0 }
-    var widths = table_widths(self, cw)
+    var widths = table_widths(*self, cw)
     var row_height = self.item_height
     if row_height < 1 { row_height = 38 }
-    var header_h = table_header_height(self)
+    var header_h = table_header_height(*self)
     var kids = vec<box_t>.cap_of(self.children.len())
     var row_index = 0
     for row in self.children {
@@ -3701,9 +3745,9 @@ fn node_t.arrange_table(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_virtual(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_virtual(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -3723,7 +3767,7 @@ fn node_t.arrange_virtual(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn arrange_tree_item(node_t node, string path, int depth, int x, int y, int w):box_t {
+fn arrange_tree_item(*node_t node, string path, int depth, int x, int y, int w):box_t {
     var row_h = tree_row_height(node)
     var b = box_t{path: path, x: x, y: y, w: w, h: row_h, children: vec<box_t>.cap_of(0)}
     if node.expanded && node.children.len() > 0 {
@@ -3743,9 +3787,9 @@ fn arrange_tree_item(node_t node, string path, int depth, int x, int y, int w):b
     return b
 }
 
-fn node_t.arrange_tree(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_tree(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -3764,9 +3808,9 @@ fn node_t.arrange_tree(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_overlay(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_overlay(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -3803,7 +3847,7 @@ fn node_t.arrange_overlay(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_layer(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_layer(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
     if self.children.len() > 0 {
         b.children = [self.children[0].arrange(path + '.0', x, y, w, h)]
@@ -3811,7 +3855,7 @@ fn node_t.arrange_layer(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_modal(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_modal(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
     if self.open && self.children.len() > 0 {
         var max_w = w - 48
@@ -3834,7 +3878,7 @@ fn node_t.arrange_modal(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_popover(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_popover(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
     if self.children.len() == 0 {
         return b
@@ -3959,9 +4003,9 @@ fn node_t.arrange_popover(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_popover_panel(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_popover_panel(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cw = w - pad.left - pad.right
     if cw < 0 { cw = 0 }
     var kids = vec<box_t>.cap_of(self.children.len())
@@ -3982,9 +4026,9 @@ fn node_t.arrange_popover_panel(self, string path, int x, int y, int w, int h):b
     return b
 }
 
-fn node_t.arrange_toast(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_toast(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var button_y = y + h - pad.bottom - 32
     var kids = vec<box_t>.cap_of(self.children.len())
     var idx = 0
@@ -4015,7 +4059,7 @@ fn node_t.arrange_toast(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_toast_stack(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_toast_stack(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
     var kids = vec<box_t>.cap_of(self.children.len())
     var inset = 24
@@ -4025,7 +4069,7 @@ fn node_t.arrange_toast_stack(self, string path, int x, int y, int w, int h):box
     var gaps = 0
     var idx = 0
     for c in self.children {
-        if toast_child_visible(self, idx) {
+        if toast_child_visible(*self, idx) {
             var ms = c.measure(avail_w)
             total_h += ms.h
             gaps += 1
@@ -4049,7 +4093,7 @@ fn node_t.arrange_toast_stack(self, string path, int x, int y, int w, int h):box
         if child_w > avail_w { child_w = avail_w }
         var child_x = align_x_dir(self.style.align, x + inset, avail_w, child_w,
                                   self.resolved_direction)
-        if !toast_child_visible(self, idx) {
+        if !toast_child_visible(*self, idx) {
             kids.push(box_t{path: child_path, x: child_x, y: cursor_y, w: child_w, h: 0, children: vec<box_t>.cap_of(0)})
         } else {
             kids.push(c.arrange(child_path, child_x, cursor_y, child_w, ms.h))
@@ -4061,7 +4105,7 @@ fn node_t.arrange_toast_stack(self, string path, int x, int y, int w, int h):box
     return b
 }
 
-fn node_t.arrange_dispatch(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_dispatch(*self, string path, int x, int y, int w, int h):box_t {
     var descriptor = widget_desc(self.kind)
     if descriptor.registered {
         return box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
@@ -4107,9 +4151,9 @@ fn node_t.arrange_dispatch(self, string path, int x, int y, int w, int h):box_t 
     return box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
 }
 
-fn node_t.arrange_accordion(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_accordion(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: []}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -4158,9 +4202,9 @@ fn node_t.arrange_accordion(self, string path, int x, int y, int w, int h):box_t
     return b
 }
 
-fn node_t.arrange_compact_row(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_compact_row(*self, string path, int x, int y, int w, int h):box_t {
     var b = box_t{path: path, x: x, y: y, w: w, h: h, children: []}
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     var cx = x + pad.left
     var cy = y + pad.top
     var cw = w - pad.left - pad.right
@@ -4232,13 +4276,13 @@ fn node_t.arrange_compact_row(self, string path, int x, int y, int w, int h):box
     return b
 }
 
-fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange(*self, string path, int x, int y, int w, int h):box_t {
     if g_layout_arrange_depth >= LAYOUT_MAX_DEPTH {
         g_layout_depth_exceeded = true
         return layout_empty_box()
     }
     g_layout_arrange_depth += 1
-    var arranged = self.arrange_body(path, x, y, w, h)
+    var arranged = (*self).arrange_body(path, x, y, w, h)
     g_layout_arrange_depth -= 1
     if g_layout_depth_exceeded {
         return layout_empty_box()
@@ -4246,7 +4290,7 @@ fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
     return arranged
 }
 
-fn node_t.arrange_body(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_body(*self, string path, int x, int y, int w, int h):box_t {
     var key = layout_key_lookup(path)
     var ctx = layout_arrange_context()
     if self.children.len() == 0 {
@@ -4268,13 +4312,13 @@ fn node_t.arrange_body(self, string path, int x, int y, int w, int h):box_t {
         }
     }
     g_layout_arrange_calls += 1
-    var b = self.arrange_impl(path, x, y, w, h)
+    var b = (*self).arrange_impl(path, x, y, w, h)
     if g_layout_depth_exceeded {
         return b
     }
     b.rtl = self.resolved_direction == direction_t.RTL
     b.text_rtl = self.resolved_text_direction == direction_t.RTL
-    var pad = resolved_padding(self)
+    var pad = (*self).padding()
     b.padding_left = pad.left
     b.padding_right = pad.right
     b.padding_top = pad.top
@@ -4297,8 +4341,8 @@ fn node_t.arrange_body(self, string path, int x, int y, int w, int h):box_t {
     return b
 }
 
-fn node_t.arrange_impl(self, string path, int x, int y, int w, int h):box_t {
-    if !scrolls_any(self) {
+fn node_t.arrange_impl(*self, string path, int x, int y, int w, int h):box_t {
+    if !scrolls_any(*self) {
         return self.arrange_dispatch(path, x, y, w, h)
     }
     var saved = clip_t{
