@@ -1,0 +1,2 @@
+FAIL	overlay-toast-dismiss	AT-SPI Dismiss action did not remove toast
+FAIL	orca-speech-dialog-save	missing speech prefix: Save dialog push button.
