@@ -14,9 +14,14 @@ fn flag(bool value):int {
 fn main() {
     var downs = ui.signal<int>(0)
     var ups = ui.signal<int>(0)
+    var repeat_downs = ui.signal<int>(0)
     var clicks = ui.signal<int>(0)
+    var text = ui.signal<string>('')
     var last_key = ui.signal<int>(0)
+    var last_path = ui.signal<string>('')
     var last_down = ui.signal<bool>(true)
+    var button_focus_logged = ui.signal<bool>(false)
+    var text_focus_logged = ui.signal<bool>(false)
 
     var view = fn():ui.node_t {
         var direction = 'up'
@@ -26,44 +31,86 @@ fn main() {
         return ui.column().pad(24).gap(12).fill().with_children([
             ui.heading('NaxUI keyboard probe'),
             ui.muted_text(
-                'Press Tab to focus the target, then Enter. The key handler ' +
-                'owns Enter, so the button click counter must stay at zero.',
+                'Tab to the key target and drive it with real Windows input. ' +
+                'The key target owns the key handlers, so the click counter ' +
+                'must stay at zero. The text target records any injected text.',
             ),
-            ui.primary_button('Focused key target').on_click(fn() {
+            ui.primary_button('Keyboard key target').on_focus(fn() {
+                button_focus_logged.set(true)
+                println('keyboard-probe focus=button')
+            }).on_click(fn() {
                 clicks.set(clicks.get() + 1)
+                println(fmt.sprintf('keyboard-probe click=%d', clicks.get()))
             }).on_key_down(fn(ui.key_ev_t k) {
+                if !button_focus_logged.get() {
+                    button_focus_logged.set(true)
+                    println('keyboard-probe focus=button')
+                }
+                if k.key == 1007 || k.key == 1104 {
+                    clicks.set(0)
+                    println('keyboard-probe reset clicks=0')
+                }
                 downs.set(downs.get() + 1)
+                if k.repeat {
+                    repeat_downs.set(repeat_downs.get() + 1)
+                }
                 last_key.set(k.key)
+                last_path.set(k.path)
                 last_down.set(true)
                 println(fmt.sprintf(
-                    'keyboard-probe down=%d ups=%d clicks=%d last=%d direction=down shift=%d ctrl=%d alt=%d meta=%d repeat=%d',
-                    downs.get(), ups.get(), clicks.get(), last_key.get(),
+                    'keyboard-probe event=down down=%d ups=%d repeats=%d clicks=%d key=%d path=%s shift=%d ctrl=%d alt=%d meta=%d repeat=%d',
+                    downs.get(), ups.get(), repeat_downs.get(), clicks.get(),
+                    last_key.get(), last_path.get(),
                     flag(k.shift), flag(k.ctrl), flag(k.alt), flag(k.meta),
                     flag(k.repeat),
                 ))
             }).on_key_up(fn(ui.key_ev_t k) {
                 ups.set(ups.get() + 1)
                 last_key.set(k.key)
+                last_path.set(k.path)
                 last_down.set(false)
                 println(fmt.sprintf(
-                    'keyboard-probe down=%d ups=%d clicks=%d last=%d direction=up shift=%d ctrl=%d alt=%d meta=%d repeat=%d',
-                    downs.get(), ups.get(), clicks.get(), last_key.get(),
+                    'keyboard-probe event=up down=%d ups=%d repeats=%d clicks=%d key=%d path=%s shift=%d ctrl=%d alt=%d meta=%d repeat=%d',
+                    downs.get(), ups.get(), repeat_downs.get(), clicks.get(),
+                    last_key.get(), last_path.get(),
                     flag(k.shift), flag(k.ctrl), flag(k.alt), flag(k.meta),
                     flag(k.repeat),
                 ))
             }),
+            ui.input_value('Keyboard text target', text.get()).on_focus(fn() {
+                text_focus_logged.set(true)
+                println('keyboard-probe focus=text')
+            }).on_input(fn(string value) {
+                if !text_focus_logged.get() {
+                    text_focus_logged.set(true)
+                    println('keyboard-probe focus=text')
+                }
+                text.set(value)
+                println(fmt.sprintf(
+                    'keyboard-probe text len=%d value=<%s>',
+                    value.len(), value,
+                ))
+            }).on_key_down(fn(ui.key_ev_t k) {
+                println(fmt.sprintf(
+                    'keyboard-probe text-key event=down key=%d meta=%d',
+                    k.key, flag(k.meta),
+                ))
+            }).on_key_up(fn(ui.key_ev_t k) {
+                println(fmt.sprintf(
+                    'keyboard-probe text-key event=up key=%d meta=%d',
+                    k.key, flag(k.meta),
+                ))
+            }),
             ui.text(fmt.sprintf(
-                'downs=%d ups=%d clicks=%d last=%d direction=%s',
-                downs.get(),
-                ups.get(),
-                clicks.get(),
-                last_key.get(),
-                direction,
+                'downs=%d ups=%d repeats=%d clicks=%d last=%d direction=%s text_len=%d',
+                downs.get(), ups.get(), repeat_downs.get(), clicks.get(),
+                last_key.get(), direction, text.get().len(),
             )).font(14).bold(),
         ])
     }
 
-    if !native.run('NaxUI Keyboard Probe', 420, 480, view) {
+    println('[NaxUI] keyboard-probe ready')
+    if !native.run('NaxUI Keyboard Probe', 520, 520, view) {
         println('[NaxUI] native backend unavailable on this host')
     }
 }

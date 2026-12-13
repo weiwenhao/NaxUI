@@ -1113,6 +1113,33 @@ static void event_push_key_ex(int window_id, int code, int key, int repeat) {
     event_push(window_id, &event);
 }
 
+static void event_fill_modifiers_keyup(nu_event_t *event, int vkey) {
+    event_fill_modifiers(event);
+    switch (vkey) {
+        case VK_SHIFT:
+        case VK_LSHIFT:
+        case VK_RSHIFT:
+            event->shift = 0;
+            break;
+        case VK_CONTROL:
+        case VK_LCONTROL:
+        case VK_RCONTROL:
+            event->ctrl = 0;
+            break;
+        case VK_MENU:
+        case VK_LMENU:
+        case VK_RMENU:
+            event->alt = 0;
+            break;
+        case VK_LWIN:
+        case VK_RWIN:
+            event->meta = 0;
+            break;
+        default:
+            break;
+    }
+}
+
 static void event_push_key(int window_id, int key) {
     event_push_key_ex(window_id, 3, key, 0);
 }
@@ -1145,7 +1172,12 @@ static void event_push_physical_key_down(int window_id, int vkey, int token,
 static void event_push_key_up(int window_id, int vkey) {
     int token = event_key_token_take(window_id, vkey);
     if (token == 0) return;
-    event_push_key_ex(window_id, NU_EVENT_KEY_UP, token, 0);
+    nu_event_t event;
+    event_clear(&event);
+    event.code = NU_EVENT_KEY_UP;
+    event.key = token;
+    event_fill_modifiers_keyup(&event, vkey);
+    event_push(window_id, &event);
 }
 
 static void event_push_text_w(int window_id, const wchar_t *text) {
@@ -6101,6 +6133,11 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
                 }
             }
             switch (wparam) {
+                case VK_LWIN:
+                case VK_RWIN:
+                    event_push_physical_key_down(window_id, (int) wparam,
+                                                 (int) wparam, repeat);
+                    return 0;
                 case VK_BACK:
                     event_push_physical_key_down(window_id, (int) wparam, 8,
                                                  repeat);
@@ -6157,7 +6194,13 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
                     event_push_physical_key_down(window_id, (int) wparam,
                                                  1007, repeat);
                     return 0;
-                default: return 0;
+                default:
+                    if ((wparam >= 'A' && wparam <= 'Z') ||
+                        (wparam >= '0' && wparam <= '9')) {
+                        event_push_physical_key_down(window_id, (int) wparam,
+                                                     (int) wparam, repeat);
+                    }
+                    return 0;
             }
         }
         case WM_KEYUP:

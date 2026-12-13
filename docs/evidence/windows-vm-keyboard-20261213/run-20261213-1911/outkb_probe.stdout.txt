@@ -1,0 +1,33 @@
+[NaxUI] keyboard-probe ready
+keyboard-probe click=1
+keyboard-probe focus=button
+keyboard-probe reset clicks=0
+keyboard-probe event=down down=1 ups=0 repeats=0 clicks=0 key=1007 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=1 ups=1 repeats=0 clicks=0 key=1007 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=2 ups=1 repeats=0 clicks=0 key=90 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=2 ups=2 repeats=0 clicks=0 key=90 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=3 ups=2 repeats=0 clicks=0 key=65 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=3 ups=3 repeats=0 clicks=0 key=65 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=4 ups=3 repeats=0 clicks=0 key=1001 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=4 ups=4 repeats=0 clicks=0 key=1001 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=5 ups=4 repeats=0 clicks=0 key=66 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=5 ups=5 repeats=0 clicks=0 key=66 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=6 ups=5 repeats=0 clicks=0 key=91 path=0.2 shift=0 ctrl=0 alt=0 meta=1 repeat=0
+keyboard-probe event=up down=6 ups=6 repeats=0 clicks=0 key=91 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=7 ups=6 repeats=0 clicks=0 key=90 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=7 ups=7 repeats=0 clicks=0 key=90 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=8 ups=7 repeats=0 clicks=0 key=1010 path=0.2 shift=0 ctrl=1 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=8 ups=8 repeats=0 clicks=0 key=1010 path=0.2 shift=0 ctrl=1 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=9 ups=8 repeats=0 clicks=0 key=1020 path=0.2 shift=0 ctrl=1 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=9 ups=9 repeats=0 clicks=0 key=1020 path=0.2 shift=0 ctrl=1 alt=0 meta=0 repeat=0
+keyboard-probe event=down down=10 ups=9 repeats=0 clicks=0 key=91 path=0.2 shift=0 ctrl=0 alt=0 meta=1 repeat=0
+keyboard-probe event=down down=11 ups=9 repeats=0 clicks=0 key=65 path=0.2 shift=0 ctrl=0 alt=0 meta=1 repeat=0
+keyboard-probe event=up down=11 ups=10 repeats=0 clicks=0 key=65 path=0.2 shift=0 ctrl=0 alt=0 meta=1 repeat=0
+keyboard-probe event=down down=12 ups=10 repeats=0 clicks=0 key=27 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe event=up down=12 ups=11 repeats=0 clicks=0 key=27 path=0.2 shift=0 ctrl=0 alt=0 meta=0 repeat=0
+keyboard-probe text-key event=down key=88 meta=0
+keyboard-probe focus=text
+keyboard-probe text len=1 value=<x>
+keyboard-probe text-key event=up key=88 meta=0
+keyboard-probe text-key event=down key=91 meta=1
+keyboard-probe text-key event=up key=91 meta=0
