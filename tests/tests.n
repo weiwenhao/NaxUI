@@ -1208,7 +1208,10 @@ test 'tracked layout does not reuse a scope across context revisions' {
 test 'tracked layout rehashes ancestors in a deep tree' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
-    var depth = 48
+    // The base column plus each wrapper is one measured level. With this
+    // depth the leaf lands exactly at the guard boundary; one more wrapper
+    // would be rejected before its fingerprint is recorded.
+    var depth = ui.layout_max_depth() - 2
     var root = ui.column().with_children([
         ui.text('deep leaf').font(12),
         ui.text('sibling-0').font(12),

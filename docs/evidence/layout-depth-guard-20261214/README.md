@@ -12,7 +12,7 @@ Host: Ubuntu 24.04, Linux x86_64, kernel `6.8.0-147-generic`.
 
 ## What changed
 
-`core/layout.n` now enforces `LAYOUT_MAX_DEPTH = 64` independently for the
+`core/layout.n` now enforces `LAYOUT_MAX_DEPTH = 48` independently for the
 measure and arrange recursion. The earlier guard calibration used
 `docs/evidence/layout-measure-stack-safety-20261213/README.md`, which records a
 pass at depth 22 and a real `SIGSEGV` at depth 23/24 with a worst path of about
@@ -48,8 +48,27 @@ using parallel typed vectors (nodes, paths, child cursors, and hashes). The
 structural-only path does not build path strings at all, which keeps the 20k
 node root-cache benchmark in line with the previous recursive implementation.
 The walk remains exact: full fingerprints still populate every path-table node,
-dirty fingerprints still count incremental nodes, and the 48-deep tracked test
-now completes before the 63/64-level guard assertions.
+dirty fingerprints still count incremental nodes, and the deep tracked fixture
+now completes on the same macOS worker.
+
+## macOS 64-level result
+
+The same macOS CI run that validated the iterative fingerprint walk then
+failed while constructing the 64-level guard fixture:
+
+- `Test [56/90] tracked layout rehashes ancestors in a deep tree ... OK`
+- `Test [57/90] layout depth guard fails closed before stack exhaustion ...`
+- `Segmentation fault: 11` / `nax test exited 139`
+
+The 48-deep tracked layout passed on the same worker, so 48 is a measured-safe
+boundary and 64 is not. That fixture had 48 wrappers plus a base column and a
+leaf (50 nodes along the deepest path); the current test derives its depth from
+`layout_max_depth() - 2` so it lands at the 48-node guard boundary with 46
+wrappers plus the base column and leaf. The earlier static frame arithmetic
+assumed the 8,176 KiB macOS main-thread budget, but the CI test process is not
+guaranteed to run with that budget. The guard is therefore fixed at 48 layers;
+a caller that exceeds it now gets an empty box plus
+`layout_depth_exceeded()` instead of a process crash.
 
 ## Arrange fast path and arm64 frame budget
 
@@ -82,10 +101,10 @@ Generated arm64 object frames at the final branch change (pinned Nax
 
 The common nested-column path is
 `880 + 3,760 + 8,672 + 8,704 + 53,728 = 75,744 B/level`. The heaviest measured
-recursive row/grid path is about `87,648 B/level`. At the 64-level guard this
-is about 4.62 MiB for columns and 5.35 MiB for rows/grids, below the previously
-recorded 8,176 KiB main-thread budget. This is a static arm64 object measurement,
-not a macOS runtime claim; the real arm64 Aqua rerun remains the gate.
+recursive row/grid path is about `87,648 B/level`. At the 48-level guard this
+is about 3.47 MiB for columns and 4.01 MiB for rows/grids. These numbers are
+static arm64 object measurements, not a runtime claim; the real macOS worker
+result above is why the limit is 48 rather than 64.
 
 ## Commands and results
 
@@ -114,7 +133,7 @@ bash scripts/test-nax.sh \
 - `tests/markdown/markdown.n`: **All 14 tests passed**.
 - Stack-safe fingerprint rerun after rebasing onto main with #105:
   `tests/tests.n` **All 90 tests passed** (including the 48-deep tracked
-  test, the 63/64-level guard test, and the new widget descriptor contract),
+  test, the 48-level guard test, and the new widget descriptor contract),
   `tests/markdown/markdown.n` **All 14 tests passed**, and
   `tests/controls_wave1/controls_wave1.n` **All 13 tests passed**.
   The 20k-node layout benchmark measured `first_ms=741`, `repeat_ms=568`,
@@ -126,12 +145,26 @@ bash scripts/test-nax.sh \
   passed**; `tooltip` **All 10 tests passed**; `markdown` **All 14 tests
   passed**; `controls_wave1` **All 13 tests passed**. Every run exited 0 with
   empty stderr.
+- Final 48-node guard rerun (this branch):
+  `tests/tests.n` **90/90 passed**, including
+  `Test [56/90] tracked layout rehashes ancestors in a deep tree` and
+  `Test [57/90] layout depth guard fails closed before stack exhaustion`;
+  `markdown` **14/14**, `controls_wave1` **13/13**, `layout_primitives`
+  **21/21**, `overlays` **20/20**, `rtl_transform` **13/13**, and `tooltip`
+  **10/10**. Every suite printed `All N tests passed.` and exited 0 with
+  empty stderr. The deep-tree fixture now uses
+  `ui.layout_max_depth() - 2` wrappers, putting the leaf exactly at the
+  48-node guard boundary instead of constructing a 49-column tree that the
+  guard intentionally rejects.
 
 Raw logs:
 
 - [`tests-final-iterative.log`](tests-final-iterative.log)
 - [`tests-final.log`](tests-final.log)
 - [`tests-final-arrange-fastpath.log`](tests-final-arrange-fastpath.log)
+- [`tests-depth48-tests.n.log`](tests-depth48-tests.n.log)
+- [`tests-depth48-other-suites.log`](tests-depth48-other-suites.log)
+- [`macos-ci-64-depth-failure.txt`](macos-ci-64-depth-failure.txt)
 - [`targeted.log`](targeted.log)
 
 ## Scope and residual
