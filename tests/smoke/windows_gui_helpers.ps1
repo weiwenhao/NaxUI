@@ -369,6 +369,7 @@ function Send-InputKey {
         [int]$VirtualKey,
         [switch]$KeyUp
     )
+    Assert-ForegroundWindow $Hwnd 'SendInput target'
     $flags = [uint32]0
     if ($KeyUp) {
         $flags = $flags -bor [uint32]0x0002
