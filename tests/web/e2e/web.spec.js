@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
+const { expectNoPageErrors } = require("./console-errors");
 const { startServer } = require("./server");
 
 const BIN_DIR = process.env.NAXUI_WEB_BIN_DIR;
@@ -70,7 +71,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-  expect(testInfo._naxuiErrors || [], "browser console/network errors").toEqual([]);
+  expectNoPageErrors(testInfo, testInfo._naxuiErrors);
 });
 
 async function capture(page, testInfo, name, fullPage = true) {
@@ -104,6 +105,7 @@ async function openSession(server) {
     csrf: csrfTokenFromHtml(html),
     setCookie: response.headers.get("set-cookie") || "",
     headers: response.headers,
+    html,
   };
 }
 
@@ -164,7 +166,44 @@ async function resetSession(server, cookie, csrf, { origin, referer } = {}) {
   };
 }
 
-function expectSecurityHeaders(headers, label) {
+function cspDirective(csp, name) {
+  return csp.match(new RegExp(`(?:^|; )${name} ([^;]*)`))?.[1] || "";
+}
+
+function cspNonce(csp, name) {
+  return cspDirective(csp, name).match(/'nonce-([0-9a-f]{64})'/)?.[1] || "";
+}
+
+function expectPageNonces(html, headers, label) {
+  const csp = headers.get("content-security-policy") || "";
+  const styleNonce = cspNonce(csp, "style-src");
+  const scriptNonce = cspNonce(csp, "script-src");
+  expect(styleNonce, label).toMatch(/^[0-9a-f]{64}$/);
+  expect(scriptNonce, label).toMatch(/^[0-9a-f]{64}$/);
+  expect(html, label).toContain(`<style nonce="${styleNonce}">`);
+  expect(html, label).toContain(
+    `<style data-naxui-dynamic="1" nonce="${styleNonce}">`,
+  );
+  expect(html, label).toContain(`<script nonce="${scriptNonce}">`);
+  const styleTags = [...html.matchAll(/<style\b[^>]*>/g)].map(
+    (match) => match[0],
+  );
+  const scriptTags = [...html.matchAll(/<script\b[^>]*>/g)].map(
+    (match) => match[0],
+  );
+  expect(styleTags.length, label).toBeGreaterThanOrEqual(2);
+  expect(scriptTags.length, label).toBeGreaterThanOrEqual(1);
+  expect(
+    styleTags.every((tag) => tag.includes(`nonce="${styleNonce}"`)),
+    label,
+  ).toBe(true);
+  expect(
+    scriptTags.every((tag) => tag.includes(`nonce="${scriptNonce}"`)),
+    label,
+  ).toBe(true);
+}
+
+function expectSecurityHeaders(headers, label, requireNonce = true) {
   expect(headers.get("x-frame-options"), label).toBe("DENY");
   expect(headers.get("referrer-policy"), label).toBe("same-origin");
   expect(headers.get("permissions-policy"), label).toBe(
@@ -173,6 +212,19 @@ function expectSecurityHeaders(headers, label) {
   const csp = headers.get("content-security-policy") || "";
   expect(csp, label).toContain("default-src 'self'");
   expect(csp, label).toContain("frame-ancestors 'none'");
+  expect(csp, label).toContain("style-src-attr 'unsafe-inline'");
+  expect(csp, label).toContain("script-src-attr 'none'");
+  expect(csp, label).toContain("object-src 'none'");
+  expect(cspDirective(csp, "style-src"), label).not.toContain(
+    "'unsafe-inline'",
+  );
+  expect(cspDirective(csp, "script-src"), label).not.toContain(
+    "'unsafe-inline'",
+  );
+  if (requireNonce) {
+    expect(cspNonce(csp, "style-src"), label).toMatch(/^[0-9a-f]{64}$/);
+    expect(cspNonce(csp, "script-src"), label).toMatch(/^[0-9a-f]{64}$/);
+  }
 }
 
 function headerValue(headers, name) {
@@ -247,6 +299,7 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(defaults.setCookie).not.toContain("Secure");
   expect(defaults.setCookie).toContain("Max-Age=1800");
   expectSecurityHeaders(defaults.headers, "default GET /");
+  expectPageNonces(defaults.html, defaults.headers, "default GET /");
 
   const health = await fetch(new URL("/health", servers.fixture.url));
   expect(health.status).toBe(200);
@@ -284,7 +337,7 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(legalResponse.status).toBe(200);
   expect(legalResponse.body).toContain("count 1");
   expect(legalResponse.setCookie).toBe("");
-  expectSecurityHeaders(legalResponse.headers, "POST /event");
+  expectSecurityHeaders(legalResponse.headers, "POST /event", false);
   expect(await sessionCount(servers.fixture, legal.cookie)).toBe(1);
 
   const emptyPathSession = await openSession(servers.fixture);
@@ -297,7 +350,7 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(emptyPath.status).toBe(400);
   expect(emptyPath.body).toBe("missing path");
   expect(emptyPath.setCookie).toBe("");
-  expectSecurityHeaders(emptyPath.headers, "POST /event missing path");
+  expectSecurityHeaders(emptyPath.headers, "POST /event missing path", false);
 
   const missingSession = await openSession(servers.fixture);
   const missing = await postEvent(
@@ -309,7 +362,7 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(missing.status).toBe(403);
   expect(missing.body).toBe("forbidden: missing CSRF token");
   expect(missing.setCookie).toBe("");
-  expectSecurityHeaders(missing.headers, "rejected POST /event");
+  expectSecurityHeaders(missing.headers, "rejected POST /event", false);
   expect(await sessionCount(servers.fixture, missingSession.cookie)).toBe(0);
 
   const missingResetSession = await openSession(servers.fixture);
@@ -428,7 +481,7 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(reset.body).toContain("count 0");
   expect(reset.cookie).toMatch(/^[0-9a-f]{64}$/);
   expect(reset.cookie).not.toBe(beforeReset.cookie);
-  expectSecurityHeaders(reset.headers, "POST /session/reset");
+  expectSecurityHeaders(reset.headers, "POST /session/reset", false);
   const rotated = await sessionPage(servers.fixture, reset.cookie);
   expect(rotated.csrf).toMatch(/^[0-9a-f]{64}$/);
   expect(rotated.csrf).not.toBe(beforeReset.csrf);
@@ -458,6 +511,7 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(secure.cookie).toMatch(/^[0-9a-f]{64}$/);
   expect(secure.csrf).toMatch(/^[0-9a-f]{64}$/);
   expectSecurityHeaders(secure.headers, "secure GET /");
+  expectPageNonces(secure.html, secure.headers, "secure GET /");
   expect(secure.setCookie).toMatch(
     /^naxui_session=[0-9a-f]{64}; Path=\/; HttpOnly; SameSite=Lax; Secure; Max-Age=1800$/,
   );
@@ -470,7 +524,7 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   );
   expect(securePost.status).toBe(200);
   expect(securePost.body).toContain("count 1");
-  expectSecurityHeaders(securePost.headers, "secure POST /event");
+  expectSecurityHeaders(securePost.headers, "secure POST /event", false);
 
   const secureReset = await resetSession(
     servers.secure,
@@ -547,6 +601,32 @@ test("counter: click, controlled input, focus/caret, centering", async ({
   expect(centering.delta).toBeLessThanOrEqual(1.5);
 
   await capture(page, testInfo, "counter");
+});
+
+test("strict CSP delegates image errors without inline handlers", async ({
+  page,
+}) => {
+  await page.goto(urls.fixture);
+  await expectRendered(page, "NaxUI Web E2E");
+  expect(await page.locator("[onerror], [onclick], [onload]").count()).toBe(0);
+  await page.evaluate(() => {
+    const wrapper = document.createElement("div");
+    wrapper.className = "nax-image";
+    const img = document.createElement("img");
+    img.alt = "delegated image error";
+    img.src =
+      "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+    const fallback = document.createElement("span");
+    fallback.className = "nax-image-missing";
+    fallback.hidden = true;
+    fallback.textContent = "missing image";
+    wrapper.appendChild(img);
+    wrapper.appendChild(fallback);
+    document.getElementById("naxui-root").appendChild(wrapper);
+    img.dispatchEvent(new Event("error"));
+  });
+  await expect(page.locator(".nax-image img")).toBeHidden();
+  await expect(page.locator(".nax-image-missing")).toBeVisible();
 });
 
 test("render updates patch compatible trees without replacing the root", async ({

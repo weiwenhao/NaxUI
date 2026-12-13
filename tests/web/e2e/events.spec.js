@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
+const { expectNoPageErrors } = require("./console-errors");
 const { startServer } = require("./server");
 
 const BIN_DIR = process.env.NAXUI_WEB_BIN_DIR;
@@ -54,7 +55,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-  expect(testInfo._naxuiErrors || [], "browser console/network errors").toEqual([]);
+  expectNoPageErrors(testInfo, testInfo._naxuiErrors);
 });
 
 function eventPosts(page) {

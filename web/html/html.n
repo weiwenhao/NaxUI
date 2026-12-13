@@ -2815,7 +2815,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         var missing = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;'
         missing += 'background:' + token_var(ui.color_token_t.TRACK) + ';color:' + token_var(ui.color_token_t.MUTED) + ';'
         missing += 'font-size:13px;'
-        return '<div class="nax-image"' + data_attrs(n, path) + ' role="img" aria-label="' + escape(alt) + '" style="' + frame + '"><img src="' + src + '" alt="' + escape(alt) + '" loading="lazy" draggable="false" style="' + img + '" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="nax-image-missing" hidden style="' + missing + '">missing image</span></div>'
+        return '<div class="nax-image"' + data_attrs(n, path) + ' role="img" aria-label="' + escape(alt) + '" style="' + frame + '"><img src="' + src + '" alt="' + escape(alt) + '" loading="lazy" draggable="false" style="' + img + '"><span class="nax-image-missing" hidden style="' + missing + '">missing image</span></div>'
     }
     if n.kind == ui.kind_t.SVG {
         return render_svg(n, path, styles)
@@ -2850,12 +2850,20 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
 }
 
 pub fn render_root(ui.node_t root):string {
+    return render_root_with_nonce(root, '')
+}
+
+pub fn render_root_with_nonce(ui.node_t root, string nonce):string {
     var styles = new style_buffer_t()
     styles.css = ''
     styles.tooltips = ''
     var resolved = ui.resolve_directions(root)
     var body = render(resolved, '0', styles)
-    return '<style data-naxui-dynamic="1">' + theme_css() + styles.css + '</style><div id="naxui-root"' +
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
+    return '<style data-naxui-dynamic="1"' + nonce_attr + '>' + theme_css() + styles.css + '</style><div id="naxui-root"' +
            direction_attr(resolved.resolved_direction) + '>' + body + styles.tooltips + '</div>'
 }
 
@@ -3047,6 +3055,9 @@ window.__naxuiPwa.error=String(error&&error.message||error);
 })();`
 
 const BASE_JS = `(function(){
+let naxuiNonce="";
+try{naxuiNonce=document.currentScript&&document.currentScript.nonce?document.currentScript.nonce:"";}catch(_error){}
+if(!naxuiNonce){const initialScript=document.querySelector("script[nonce]");if(initialScript){naxuiNonce=initialScript.nonce||"";}}
 let seq=0;
 let sendQueue=Promise.resolve();
 let toastTimers={};
@@ -4365,6 +4376,27 @@ window.__naxuiPatchStats={patched:0,fallback:0,replaced:0,removed:0,lastMode:"no
 }
 return window.__naxuiPatchStats;
 }
+function revealMissingImage(img){
+if(!img||img.tagName!=="IMG"){return;}
+const wrapper=img.closest?img.closest(".nax-image"):null;
+if(!wrapper){return;}
+img.hidden=true;
+const fallback=img.nextElementSibling;
+if(fallback&&fallback.classList&&fallback.classList.contains("nax-image-missing")){
+fallback.hidden=false;
+}
+}
+function bindImageFallbacks(){
+if(!document.__naxuiImageFallbackBound){
+document.__naxuiImageFallbackBound=true;
+document.addEventListener("error",function(event){
+revealMissingImage(event.target);
+},true);
+}
+document.querySelectorAll(".nax-image img").forEach(function(img){
+if(img.complete&&img.naturalWidth===0){revealMissingImage(img);}
+});
+}
 function dynamicStyleElement(){
 return document.querySelector('style[data-naxui-dynamic="1"]');
 }
@@ -4375,6 +4407,7 @@ if(!style){
 const root=document.getElementById("naxui-root");
 style=document.createElement("style");
 style.setAttribute("data-naxui-dynamic","1");
+if(naxuiNonce){style.setAttribute("nonce",naxuiNonce);}
 if(root&&root.parentNode){root.parentNode.insertBefore(style,root);}
 else{document.head.appendChild(style);}
 }
@@ -4631,6 +4664,7 @@ syncAllSelects();
 bindHoverTargets();
 bindRatingPreviews();
 bindToastHover();
+bindImageFallbacks();
 const modal=topModal();
 if(modal){
 if(!hadModal){modalReturnFocus=focusBefore;}
@@ -5504,6 +5538,7 @@ syncAllSelects();
 bindHoverTargets();
 bindRatingPreviews();
 bindToastHover();
+bindImageFallbacks();
 restoreScrolling({});
 refreshPopoverLayout();
 const initialModal=topModal();
@@ -5531,15 +5566,23 @@ pub fn page(string title, ui.node_t root):string {
 }
 
 pub fn page_with_csrf(string title, ui.node_t root, string csrf_token):string {
+    return page_with_csrf_nonce(title, root, csrf_token, '')
+}
+
+pub fn page_with_csrf_nonce(string title, ui.node_t root, string csrf_token, string nonce):string {
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
     var out = '<!doctype html><html lang="zh"><head><meta charset="utf-8">'
     out += PWA_HEAD + PWA_HEAD_LINKS
     if csrf_token.len() > 0 {
         out += '<meta name="naxui-csrf-token" content="' + escape(csrf_token) + '">'
     }
     out += '<title>' + escape(title) + '</title>'
-    out += '<style>' + base_css() + '</style></head><body>'
-    out += render_root(root)
-    out += '<script>' + BASE_JS + PWA_JS + '</script></body></html>'
+    out += '<style' + nonce_attr + '>' + base_css() + '</style></head><body>'
+    out += render_root_with_nonce(root, nonce)
+    out += '<script' + nonce_attr + '>' + BASE_JS + PWA_JS + '</script></body></html>'
     return out
 }
 
@@ -5570,13 +5613,21 @@ const AUTH_CSS = `
 }`
 
 pub fn login_page(string title, string csrf_token, string error_message):string {
+    return login_page_nonce(title, csrf_token, error_message, '')
+}
+
+pub fn login_page_nonce(string title, string csrf_token, string error_message, string nonce):string {
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
     var out = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     out += PWA_HEAD + PWA_HEAD_LINKS
     if csrf_token.len() > 0 {
         out += '<meta name="naxui-csrf-token" content="' + escape(csrf_token) + '">'
     }
     out += '<title>' + escape(title) + ' · Sign in</title>'
-    out += '<style>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body class="nax-login-body">'
+    out += '<style' + nonce_attr + '>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body class="nax-login-body">'
     out += '<main class="nax-login-page"><section class="nax-login-card" aria-labelledby="nax-login-title">'
     out += '<h1 id="nax-login-title">Sign in</h1>'
     out += '<p class="nax-login-subtitle">' + escape(title) + '</p>'
@@ -5592,25 +5643,33 @@ pub fn login_page(string title, string csrf_token, string error_message):string 
     out += '<div class="nax-login-field"><label for="nax-password">Password</label>'
     out += '<input id="nax-password" name="password" type="password" autocomplete="current-password" required></div>'
     out += '<button class="nax-login-submit" type="submit">Sign in</button>'
-    out += '</form></section></main><script>' + PWA_JS + '</script></body></html>'
+    out += '</form></section></main><script' + nonce_attr + '>' + PWA_JS + '</script></body></html>'
     return out
 }
 
 pub fn page_with_auth(string title, ui.node_t root, string csrf_token, string username):string {
+    return page_with_auth_nonce(title, root, csrf_token, username, '')
+}
+
+pub fn page_with_auth_nonce(string title, ui.node_t root, string csrf_token, string username, string nonce):string {
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
     var out = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     out += PWA_HEAD + PWA_HEAD_LINKS
     if csrf_token.len() > 0 {
         out += '<meta name="naxui-csrf-token" content="' + escape(csrf_token) + '">'
     }
     out += '<title>' + escape(title) + '</title>'
-    out += '<style>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body>'
+    out += '<style' + nonce_attr + '>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body>'
     out += '<header class="nax-authbar"><span class="nax-auth-user">Signed in as <strong>' + escape(username) + '</strong></span>'
     out += '<form method="post" action="/logout">'
     if csrf_token.len() > 0 {
         out += '<input type="hidden" name="csrf_token" value="' + escape(csrf_token) + '">'
     }
     out += '<button type="submit">Sign out</button></form></header>'
-    out += render_root(root)
-    out += '<script>' + BASE_JS + PWA_JS + '</script></body></html>'
+    out += render_root_with_nonce(root, nonce)
+    out += '<script' + nonce_attr + '>' + BASE_JS + PWA_JS + '</script></body></html>'
     return out
 }
