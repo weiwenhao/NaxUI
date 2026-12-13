@@ -1,0 +1,6 @@
+== compile Cocoa window probe ==
+== launch real Cocoa window ==
+PASS render RENDER backend=metal first-frame=1 frames=1 drawable=960x1240 device=Apple M4 text=glyph-atlas+color-textures glyphs=12 quads=117 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=89
+PASS window id=55486 onscreen=1 window=55486 onscreen=1 pid=18925 layer=0 bounds=468,54,480,652 owner=native_counter_smoke title=NaxUI Native Counter
+PASS initial state SMOKE state label=initial window-id=0 content=480x620 pixels=960x1240 scale=2 framebuffer=4168bf464fddb25d framehash=a12fe9ff2ddb259c colors=13 render=metal present-frames=5 metal-frames=5 reason=-
+PASS initial screenshot bytes=99539 width=960 height=1304 colors=216 hash=be05c8d5fa6b57f4ebd7abe4ba88b322814b25d3cccbc0ebd4134928c8acb966 chrome=64px

@@ -1,0 +1,8 @@
+ProductName:		macOS
+ProductVersion:		26.3
+BuildVersion:		25D125
+arm64
+nax: nax v0.7.4 - release build 2026-12-10
+nax-root: /Volumes/Data/Code/NaxUI/.toolchain/nax-src
+commit: afc22ad3e0a444486843eb76ce3da4e0edb4ef34
+worktree: /Users/zc/orca/workspaces/NaxUI/naxui-macos-counter-scroll

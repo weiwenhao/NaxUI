@@ -1,0 +1,4 @@
+width=960
+height=1304
+colors=180
+sha256=3946e4a353eb973427dc8103e1cdf0bf4896ca1eadeb354b2a99efd744dd6e2d

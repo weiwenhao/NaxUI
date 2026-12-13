@@ -44,6 +44,9 @@ fn make_view(ref<ui.signal_t<int>> count, ref<ui.signal_t<bool>> done, ref<ui.si
         rows.push(ui.progress(progress.get()).on_range(fn(int value) {
             progress.set(value)
         }))
+        rows.push(ui.column().w(392).h(320).bg(ui.track_color()).center().with_children([
+                ui.text('滚动测试区域：滚轮、触控板和方向键都应移动这段内容。').font(13).fg(ui.muted()).center(),
+            ]))
         if done.get() {
             rows.push(ui.text('状态：已完成').font(12).fg(ui.muted()))
         }

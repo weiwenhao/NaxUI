@@ -1,0 +1,22 @@
+/Volumes/Data/Code/NaxUI/tests/smoke/macos_window_ctl.m:140:21: warning: 'NSApplicationActivateIgnoringOtherApps' is deprecated: first deprecated in macOS 14.0 - ignoringOtherApps is deprecated in macOS 14 and will have no effect. [-Wdeprecated-declarations]
+  140 |                     NSApplicationActivateIgnoringOtherApps]) {
+      |                     ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSRunningApplication.h:27:5: note: 'NSApplicationActivateIgnoringOtherApps' has been explicitly marked deprecated here
+   27 |     NSApplicationActivateIgnoringOtherApps API_DEPRECATED("ignoringOtherApps is deprecated in macOS 14 and will have no effect.", macos(10.6, 14.0)) = 1 << 1
+      |     ^
+1 warning generated.
+no visible blue primary button found
+FAIL wheel scroll did not move the tall window content
+---- app.log ----
+[NaxUI] wrote ./naxui-native.png
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=55486 title=NaxUI Native Counter content=480x620 scale=2
+[NaxUI] macOS test control file=/tmp/naxui-wheel-repro-161229/controls.txt
+RENDER backend=metal first-frame=1 frames=1 drawable=960x1240 device=Apple M4 text=glyph-atlas+color-textures glyphs=12 quads=117 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=89
+SMOKE control=state initial
+SMOKE state label=initial window-id=0 content=480x620 pixels=960x1240 scale=2 framebuffer=4168bf464fddb25d framehash=a12fe9ff2ddb259c colors=13 render=metal present-frames=5 metal-frames=5 reason=-
+SMOKE control=scroll 240 300 -480
+SMOKE action=scroll x=240 y=300 amount=-480
+SMOKE control=state after-scroll
+SMOKE state label=after-scroll window-id=0 content=480x620 pixels=960x1240 scale=2 framebuffer=4168bf464fddb25d framehash=a12fe9ff2ddb259c colors=13 render=metal present-frames=92 metal-frames=92 reason=-
