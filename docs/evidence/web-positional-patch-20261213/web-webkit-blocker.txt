@@ -1,0 +1,874 @@
+
+Running 23 tests using 1 worker
+
+(node:3126968) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   1 [webkit] › tests/web/e2e/web.spec.js:239:1 › security: CSRF, same-origin checks, rotation, secure cookie (7ms)
+(node:3127035) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   2 [webkit] › tests/web/e2e/web.spec.js:490:1 › counter: click, controlled input, focus/caret, centering (7ms)
+(node:3127084) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   3 [webkit] › tests/web/e2e/web.spec.js:552:1 › render updates patch compatible trees without replacing the root (7ms)
+(node:3127135) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   4 [webkit] › tests/web/e2e/web.spec.js:596:1 › render updates patch unkeyed shape changes without replacing the root (7ms)
+(node:3127191) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   5 [webkit] › tests/web/e2e/web.spec.js:631:1 › render updates patch unkeyed removals without replacing the root (7ms)
+(node:3127242) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   6 [webkit] › tests/web/e2e/web.spec.js:671:1 › render updates preserve uncontrolled scroll positions (7ms)
+(node:3127291) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   7 [webkit] › tests/web/e2e/web.spec.js:698:1 › keyed list reorder keeps node identity, text order, and patch stats (7ms)
+(node:3127342) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   8 [webkit] › tests/web/e2e/web.spec.js:744:1 › keyed list insert and delete reuse unaffected DOM nodes (7ms)
+(node:3127393) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   9 [webkit] › tests/web/e2e/web.spec.js:832:1 › keyed list reorder preserves focus and scroll (9ms)
+(node:3127462) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  10 [webkit] › tests/web/e2e/web.spec.js:890:1 › keyed reconciler fails closed for duplicate keys (7ms)
+(node:3127511) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  11 [webkit] › tests/web/e2e/web.spec.js:922:1 › keyed reconciler reorders mixed keyed and unkeyed children in place (7ms)
+(node:3127560) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  12 [webkit] › tests/web/e2e/web.spec.js:970:1 › todo: checked state, add, remove, labels (8ms)
+(node:3127611) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  13 [webkit] › tests/web/e2e/web.spec.js:1000:1 › fixture: disabled, checkbox, scroll, a11y, multiline, alignment (7ms)
+(node:3127661) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  14 [webkit] › tests/web/e2e/web.spec.js:1135:1 › widgets: tabs, table rows, and the 10k virtual window (9ms)
+(node:3127710) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  15 [webkit] › tests/web/e2e/web.spec.js:1208:1 › form widgets: radio, switch, slider, select, and tree interactions (7ms)
+(node:3127759) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  16 [webkit] › tests/web/e2e/web.spec.js:1320:1 › searchable select filters, reports no matches, and preserves original indices (6ms)
+(node:3127810) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  17 [webkit] › tests/web/e2e/web.spec.js:1402:1 › multi select exposes ARIA state, toggles with pointer and keyboard, and preserves selection (7ms)
+(node:3127859) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  18 [webkit] › tests/web/e2e/web.spec.js:1467:1 › radio group has one tab stop and roving keyboard selection skips disabled items (7ms)
+(node:3127928) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  19 [webkit] › tests/web/e2e/web.spec.js:1528:1 › session: independent clients, reload persistence, reset, expiry (7ms)
+(node:3127993) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  20 [webkit] › tests/web/e2e/web.spec.js:1693:3 › mobile viewport 390x844 › fixture: narrow layout, touch targets, touch tap/scroll, accessibility (7ms)
+(node:3128042) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  21 [webkit] › tests/web/e2e/web.spec.js:1842:3 › mobile viewport 390x844 › safe-area CSS is declared for all edges (10ms)
+(node:3128091) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  22 [webkit] › tests/web/e2e/web.spec.js:1860:3 › mobile viewport 390x844 › Chromium applies safe-area inset overrides (7ms)
+(node:3128147) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  23 [webkit] › tests/web/e2e/web.spec.js:1899:3 › mobile viewport 390x844 › PWA: manifest, icons, cache-free worker, session/CSRF after install (7ms)
+
+
+  1) [webkit] › tests/web/e2e/web.spec.js:239:1 › security: CSRF, same-origin checks, rotation, secure cookie 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127025
+    [pid=3127025][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127025
+      - [pid=3127025][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127025] <gracefully close start>
+      - [pid=3127025] <kill>
+      - [pid=3127025] <will force kill>
+      - [pid=3127025] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127025] <process did exit: exitCode=127, signal=null>
+      - [pid=3127025] starting temporary directories cleanup
+      - [pid=3127025] finished temporary directories cleanup
+      - [pid=3127025] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-security-CSRF-same-origin-checks-rotation-secure-cookie-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-security-CSRF-same-origin-checks-rotation-secure-cookie-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-security-CSRF-same-origin-checks-rotation-secure-cookie-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-security-CSRF-same-origin-checks-rotation-secure-cookie-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [webkit] › tests/web/e2e/web.spec.js:490:1 › counter: click, controlled input, focus/caret, centering 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127075
+    [pid=3127075][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127075
+      - [pid=3127075][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127075] <gracefully close start>
+      - [pid=3127075] <kill>
+      - [pid=3127075] <will force kill>
+      - [pid=3127075] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127075] <process did exit: exitCode=127, signal=null>
+      - [pid=3127075] starting temporary directories cleanup
+      - [pid=3127075] finished temporary directories cleanup
+      - [pid=3127075] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-counter-click-controlled-input-focus-caret-centering-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-counter-click-controlled-input-focus-caret-centering-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-counter-click-controlled-input-focus-caret-centering-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-counter-click-controlled-input-focus-caret-centering-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [webkit] › tests/web/e2e/web.spec.js:552:1 › render updates patch compatible trees without replacing the root 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127124
+    [pid=3127124][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127124
+      - [pid=3127124][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127124] <gracefully close start>
+      - [pid=3127124] <kill>
+      - [pid=3127124] <will force kill>
+      - [pid=3127124] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127124] <process did exit: exitCode=127, signal=null>
+      - [pid=3127124] starting temporary directories cleanup
+      - [pid=3127124] finished temporary directories cleanup
+      - [pid=3127124] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-render-updates-patch-c-fa0a5--without-replacing-the-root-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-render-updates-patch-c-fa0a5--without-replacing-the-root-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-render-updates-patch-c-fa0a5--without-replacing-the-root-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-render-updates-patch-c-fa0a5--without-replacing-the-root-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [webkit] › tests/web/e2e/web.spec.js:596:1 › render updates patch unkeyed shape changes without replacing the root 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127178
+    [pid=3127178][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127178
+      - [pid=3127178][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127178] <gracefully close start>
+      - [pid=3127178] <kill>
+      - [pid=3127178] <will force kill>
+      - [pid=3127178] <process did exit: exitCode=127, signal=null>
+      - [pid=3127178] starting temporary directories cleanup
+      - [pid=3127178] finished temporary directories cleanup
+      - [pid=3127178] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-render-updates-patch-u-36863--without-replacing-the-root-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-render-updates-patch-u-36863--without-replacing-the-root-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-render-updates-patch-u-36863--without-replacing-the-root-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-render-updates-patch-u-36863--without-replacing-the-root-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [webkit] › tests/web/e2e/web.spec.js:631:1 › render updates patch unkeyed removals without replacing the root 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127233
+    [pid=3127233][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127233
+      - [pid=3127233][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127233] <gracefully close start>
+      - [pid=3127233] <kill>
+      - [pid=3127233] <will force kill>
+      - [pid=3127233] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127233] <process did exit: exitCode=127, signal=null>
+      - [pid=3127233] starting temporary directories cleanup
+      - [pid=3127233] finished temporary directories cleanup
+      - [pid=3127233] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-render-updates-patch-u-8d7f9--without-replacing-the-root-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-render-updates-patch-u-8d7f9--without-replacing-the-root-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-render-updates-patch-u-8d7f9--without-replacing-the-root-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-render-updates-patch-u-8d7f9--without-replacing-the-root-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [webkit] › tests/web/e2e/web.spec.js:671:1 › render updates preserve uncontrolled scroll positions 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127282
+    [pid=3127282][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127282
+      - [pid=3127282][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127282] <gracefully close start>
+      - [pid=3127282] <kill>
+      - [pid=3127282] <will force kill>
+      - [pid=3127282] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127282] <process did exit: exitCode=127, signal=null>
+      - [pid=3127282] starting temporary directories cleanup
+      - [pid=3127282] finished temporary directories cleanup
+      - [pid=3127282] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-render-updates-preserve-uncontrolled-scroll-positions-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-render-updates-preserve-uncontrolled-scroll-positions-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-render-updates-preserve-uncontrolled-scroll-positions-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-render-updates-preserve-uncontrolled-scroll-positions-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) [webkit] › tests/web/e2e/web.spec.js:698:1 › keyed list reorder keeps node identity, text order, and patch stats 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127331
+    [pid=3127331][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127331
+      - [pid=3127331][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127331] <gracefully close start>
+      - [pid=3127331] <kill>
+      - [pid=3127331] <will force kill>
+      - [pid=3127331] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127331] <process did exit: exitCode=127, signal=null>
+      - [pid=3127331] starting temporary directories cleanup
+      - [pid=3127331] finished temporary directories cleanup
+      - [pid=3127331] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-keyed-list-reorder-kee-e7167--text-order-and-patch-stats-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-keyed-list-reorder-kee-e7167--text-order-and-patch-stats-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-keyed-list-reorder-kee-e7167--text-order-and-patch-stats-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-keyed-list-reorder-kee-e7167--text-order-and-patch-stats-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8) [webkit] › tests/web/e2e/web.spec.js:744:1 › keyed list insert and delete reuse unaffected DOM nodes 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127382
+    [pid=3127382][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127382
+      - [pid=3127382][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127382] <gracefully close start>
+      - [pid=3127382] <kill>
+      - [pid=3127382] <will force kill>
+      - [pid=3127382] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127382] <process did exit: exitCode=127, signal=null>
+      - [pid=3127382] starting temporary directories cleanup
+      - [pid=3127382] finished temporary directories cleanup
+      - [pid=3127382] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-keyed-list-insert-and-delete-reuse-unaffected-DOM-nodes-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-keyed-list-insert-and-delete-reuse-unaffected-DOM-nodes-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-keyed-list-insert-and-delete-reuse-unaffected-DOM-nodes-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-keyed-list-insert-and-delete-reuse-unaffected-DOM-nodes-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  9) [webkit] › tests/web/e2e/web.spec.js:832:1 › keyed list reorder preserves focus and scroll ────
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127453
+    [pid=3127453][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127453
+      - [pid=3127453][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127453] <gracefully close start>
+      - [pid=3127453] <kill>
+      - [pid=3127453] <will force kill>
+      - [pid=3127453] <process did exit: exitCode=127, signal=null>
+      - [pid=3127453] starting temporary directories cleanup
+      - [pid=3127453] finished temporary directories cleanup
+      - [pid=3127453] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-keyed-list-reorder-preserves-focus-and-scroll-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-keyed-list-reorder-preserves-focus-and-scroll-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-keyed-list-reorder-preserves-focus-and-scroll-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-keyed-list-reorder-preserves-focus-and-scroll-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  10) [webkit] › tests/web/e2e/web.spec.js:890:1 › keyed reconciler fails closed for duplicate keys 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127502
+    [pid=3127502][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127502
+      - [pid=3127502][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127502] <gracefully close start>
+      - [pid=3127502] <kill>
+      - [pid=3127502] <will force kill>
+      - [pid=3127502] <process did exit: exitCode=127, signal=null>
+      - [pid=3127502] starting temporary directories cleanup
+      - [pid=3127502] finished temporary directories cleanup
+      - [pid=3127502] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-keyed-reconciler-fails-closed-for-duplicate-keys-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-keyed-reconciler-fails-closed-for-duplicate-keys-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-keyed-reconciler-fails-closed-for-duplicate-keys-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-keyed-reconciler-fails-closed-for-duplicate-keys-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  11) [webkit] › tests/web/e2e/web.spec.js:922:1 › keyed reconciler reorders mixed keyed and unkeyed children in place 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127551
+    [pid=3127551][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127551
+      - [pid=3127551][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127551] <gracefully close start>
+      - [pid=3127551] <kill>
+      - [pid=3127551] <will force kill>
+      - [pid=3127551] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127551] <process did exit: exitCode=127, signal=null>
+      - [pid=3127551] starting temporary directories cleanup
+      - [pid=3127551] finished temporary directories cleanup
+      - [pid=3127551] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-keyed-reconciler-reord-a651a-d-unkeyed-children-in-place-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-keyed-reconciler-reord-a651a-d-unkeyed-children-in-place-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-keyed-reconciler-reord-a651a-d-unkeyed-children-in-place-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-keyed-reconciler-reord-a651a-d-unkeyed-children-in-place-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  12) [webkit] › tests/web/e2e/web.spec.js:970:1 › todo: checked state, add, remove, labels ────────
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127600
+    [pid=3127600][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127600
+      - [pid=3127600][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127600] <gracefully close start>
+      - [pid=3127600] <kill>
+      - [pid=3127600] <will force kill>
+      - [pid=3127600] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127600] <process did exit: exitCode=127, signal=null>
+      - [pid=3127600] starting temporary directories cleanup
+      - [pid=3127600] finished temporary directories cleanup
+      - [pid=3127600] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-todo-checked-state-add-remove-labels-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-todo-checked-state-add-remove-labels-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-todo-checked-state-add-remove-labels-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-todo-checked-state-add-remove-labels-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  13) [webkit] › tests/web/e2e/web.spec.js:1000:1 › fixture: disabled, checkbox, scroll, a11y, multiline, alignment 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127652
+    [pid=3127652][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127652
+      - [pid=3127652][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127652] <gracefully close start>
+      - [pid=3127652] <kill>
+      - [pid=3127652] <will force kill>
+      - [pid=3127652] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127652] <process did exit: exitCode=127, signal=null>
+      - [pid=3127652] starting temporary directories cleanup
+      - [pid=3127652] finished temporary directories cleanup
+      - [pid=3127652] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-fixture-disabled-check-632e5-ll-a11y-multiline-alignment-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-fixture-disabled-check-632e5-ll-a11y-multiline-alignment-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-fixture-disabled-check-632e5-ll-a11y-multiline-alignment-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-fixture-disabled-check-632e5-ll-a11y-multiline-alignment-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  14) [webkit] › tests/web/e2e/web.spec.js:1135:1 › widgets: tabs, table rows, and the 10k virtual window 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127701
+    [pid=3127701][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127701
+      - [pid=3127701][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127701] <gracefully close start>
+      - [pid=3127701] <kill>
+      - [pid=3127701] <will force kill>
+      - [pid=3127701] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127701] <process did exit: exitCode=127, signal=null>
+      - [pid=3127701] starting temporary directories cleanup
+      - [pid=3127701] finished temporary directories cleanup
+      - [pid=3127701] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-widgets-tabs-table-rows-and-the-10k-virtual-window-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-widgets-tabs-table-rows-and-the-10k-virtual-window-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-widgets-tabs-table-rows-and-the-10k-virtual-window-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-widgets-tabs-table-rows-and-the-10k-virtual-window-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  15) [webkit] › tests/web/e2e/web.spec.js:1208:1 › form widgets: radio, switch, slider, select, and tree interactions 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127750
+    [pid=3127750][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127750
+      - [pid=3127750][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127750] <gracefully close start>
+      - [pid=3127750] <kill>
+      - [pid=3127750] <will force kill>
+      - [pid=3127750] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127750] <process did exit: exitCode=127, signal=null>
+      - [pid=3127750] starting temporary directories cleanup
+      - [pid=3127750] finished temporary directories cleanup
+      - [pid=3127750] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-form-widgets-radio-swi-cfb23-elect-and-tree-interactions-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-form-widgets-radio-swi-cfb23-elect-and-tree-interactions-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-form-widgets-radio-swi-cfb23-elect-and-tree-interactions-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-form-widgets-radio-swi-cfb23-elect-and-tree-interactions-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  16) [webkit] › tests/web/e2e/web.spec.js:1320:1 › searchable select filters, reports no matches, and preserves original indices 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127801
+    [pid=3127801][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127801
+      - [pid=3127801][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127801] <gracefully close start>
+      - [pid=3127801] <kill>
+      - [pid=3127801] <will force kill>
+      - [pid=3127801] <process did exit: exitCode=127, signal=null>
+      - [pid=3127801] starting temporary directories cleanup
+      - [pid=3127801] finished temporary directories cleanup
+      - [pid=3127801] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-searchable-select-filt-bf0c6--preserves-original-indices-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-searchable-select-filt-bf0c6--preserves-original-indices-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-searchable-select-filt-bf0c6--preserves-original-indices-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-searchable-select-filt-bf0c6--preserves-original-indices-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  17) [webkit] › tests/web/e2e/web.spec.js:1402:1 › multi select exposes ARIA state, toggles with pointer and keyboard, and preserves selection 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127850
+    [pid=3127850][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127850
+      - [pid=3127850][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127850] <gracefully close start>
+      - [pid=3127850] <kill>
+      - [pid=3127850] <will force kill>
+      - [pid=3127850] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127850] <process did exit: exitCode=127, signal=null>
+      - [pid=3127850] starting temporary directories cleanup
+      - [pid=3127850] finished temporary directories cleanup
+      - [pid=3127850] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-multi-select-exposes-A-8cfad-ard-and-preserves-selection-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-multi-select-exposes-A-8cfad-ard-and-preserves-selection-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-multi-select-exposes-A-8cfad-ard-and-preserves-selection-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-multi-select-exposes-A-8cfad-ard-and-preserves-selection-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  18) [webkit] › tests/web/e2e/web.spec.js:1467:1 › radio group has one tab stop and roving keyboard selection skips disabled items 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127919
+    [pid=3127919][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127919
+      - [pid=3127919][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127919] <gracefully close start>
+      - [pid=3127919] <kill>
+      - [pid=3127919] <will force kill>
+      - [pid=3127919] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3127919] <process did exit: exitCode=127, signal=null>
+      - [pid=3127919] starting temporary directories cleanup
+      - [pid=3127919] finished temporary directories cleanup
+      - [pid=3127919] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-radio-group-has-one-ta-1f24c-ection-skips-disabled-items-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-radio-group-has-one-ta-1f24c-ection-skips-disabled-items-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-radio-group-has-one-ta-1f24c-ection-skips-disabled-items-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-radio-group-has-one-ta-1f24c-ection-skips-disabled-items-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  19) [webkit] › tests/web/e2e/web.spec.js:1528:1 › session: independent clients, reload persistence, reset, expiry 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3127984
+    [pid=3127984][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3127984
+      - [pid=3127984][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3127984] <gracefully close start>
+      - [pid=3127984] <kill>
+      - [pid=3127984] <will force kill>
+      - [pid=3127984] <process did exit: exitCode=127, signal=null>
+      - [pid=3127984] starting temporary directories cleanup
+      - [pid=3127984] finished temporary directories cleanup
+      - [pid=3127984] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-session-independent-cl-a9cd3-ad-persistence-reset-expiry-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-session-independent-cl-a9cd3-ad-persistence-reset-expiry-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-session-independent-cl-a9cd3-ad-persistence-reset-expiry-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-session-independent-cl-a9cd3-ad-persistence-reset-expiry-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  20) [webkit] › tests/web/e2e/web.spec.js:1693:3 › mobile viewport 390x844 › fixture: narrow layout, touch targets, touch tap/scroll, accessibility 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3128033
+    [pid=3128033][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3128033
+      - [pid=3128033][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3128033] <gracefully close start>
+      - [pid=3128033] <kill>
+      - [pid=3128033] <will force kill>
+      - [pid=3128033] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3128033] <process did exit: exitCode=127, signal=null>
+      - [pid=3128033] starting temporary directories cleanup
+      - [pid=3128033] finished temporary directories cleanup
+      - [pid=3128033] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-bfae8-ch-tap-scroll-accessibility-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-bfae8-ch-tap-scroll-accessibility-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-mobile-viewport-390x84-bfae8-ch-tap-scroll-accessibility-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-mobile-viewport-390x84-bfae8-ch-tap-scroll-accessibility-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  21) [webkit] › tests/web/e2e/web.spec.js:1842:3 › mobile viewport 390x844 › safe-area CSS is declared for all edges 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3128082
+    [pid=3128082][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3128082
+      - [pid=3128082][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3128082] <gracefully close start>
+      - [pid=3128082] <kill>
+      - [pid=3128082] <will force kill>
+      - [pid=3128082] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3128082] <process did exit: exitCode=127, signal=null>
+      - [pid=3128082] starting temporary directories cleanup
+      - [pid=3128082] finished temporary directories cleanup
+      - [pid=3128082] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-7febe-S-is-declared-for-all-edges-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-7febe-S-is-declared-for-all-edges-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-mobile-viewport-390x84-7febe-S-is-declared-for-all-edges-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-mobile-viewport-390x84-7febe-S-is-declared-for-all-edges-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  22) [webkit] › tests/web/e2e/web.spec.js:1860:3 › mobile viewport 390x844 › Chromium applies safe-area inset overrides 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3128138
+    [pid=3128138][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3128138
+      - [pid=3128138][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3128138] <gracefully close start>
+      - [pid=3128138] <kill>
+      - [pid=3128138] <will force kill>
+      - [pid=3128138] exception while trying to kill process: Error: kill ESRCH
+      - [pid=3128138] <process did exit: exitCode=127, signal=null>
+      - [pid=3128138] starting temporary directories cleanup
+      - [pid=3128138] finished temporary directories cleanup
+      - [pid=3128138] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-59c01-s-safe-area-inset-overrides-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-59c01-s-safe-area-inset-overrides-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-mobile-viewport-390x84-59c01-s-safe-area-inset-overrides-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-mobile-viewport-390x84-59c01-s-safe-area-inset-overrides-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  23) [webkit] › tests/web/e2e/web.spec.js:1899:3 › mobile viewport 390x844 › PWA: manifest, icons, cache-free worker, session/CSRF after install 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=3128190
+    [pid=3128190][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=3128190
+      - [pid=3128190][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=3128190] <gracefully close start>
+      - [pid=3128190] <kill>
+      - [pid=3128190] <will force kill>
+      - [pid=3128190] <process did exit: exitCode=127, signal=null>
+      - [pid=3128190] starting temporary directories cleanup
+      - [pid=3128190] finished temporary directories cleanup
+      - [pid=3128190] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-7e79e--session-CSRF-after-install-webkit/error-context.md
+
+    Error Context: test-results/artifacts/web-mobile-viewport-390x84-7e79e--session-CSRF-after-install-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/web-mobile-viewport-390x84-7e79e--session-CSRF-after-install-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/web-mobile-viewport-390x84-7e79e--session-CSRF-after-install-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  23 failed
+    [webkit] › tests/web/e2e/web.spec.js:239:1 › security: CSRF, same-origin checks, rotation, secure cookie 
+    [webkit] › tests/web/e2e/web.spec.js:490:1 › counter: click, controlled input, focus/caret, centering 
+    [webkit] › tests/web/e2e/web.spec.js:552:1 › render updates patch compatible trees without replacing the root 
+    [webkit] › tests/web/e2e/web.spec.js:596:1 › render updates patch unkeyed shape changes without replacing the root 
+    [webkit] › tests/web/e2e/web.spec.js:631:1 › render updates patch unkeyed removals without replacing the root 
+    [webkit] › tests/web/e2e/web.spec.js:671:1 › render updates preserve uncontrolled scroll positions 
+    [webkit] › tests/web/e2e/web.spec.js:698:1 › keyed list reorder keeps node identity, text order, and patch stats 
+    [webkit] › tests/web/e2e/web.spec.js:744:1 › keyed list insert and delete reuse unaffected DOM nodes 
+    [webkit] › tests/web/e2e/web.spec.js:832:1 › keyed list reorder preserves focus and scroll ─────
+    [webkit] › tests/web/e2e/web.spec.js:890:1 › keyed reconciler fails closed for duplicate keys ──
+    [webkit] › tests/web/e2e/web.spec.js:922:1 › keyed reconciler reorders mixed keyed and unkeyed children in place 
+    [webkit] › tests/web/e2e/web.spec.js:970:1 › todo: checked state, add, remove, labels ──────────
+    [webkit] › tests/web/e2e/web.spec.js:1000:1 › fixture: disabled, checkbox, scroll, a11y, multiline, alignment 
+    [webkit] › tests/web/e2e/web.spec.js:1135:1 › widgets: tabs, table rows, and the 10k virtual window 
+    [webkit] › tests/web/e2e/web.spec.js:1208:1 › form widgets: radio, switch, slider, select, and tree interactions 
+    [webkit] › tests/web/e2e/web.spec.js:1320:1 › searchable select filters, reports no matches, and preserves original indices 
+    [webkit] › tests/web/e2e/web.spec.js:1402:1 › multi select exposes ARIA state, toggles with pointer and keyboard, and preserves selection 
+    [webkit] › tests/web/e2e/web.spec.js:1467:1 › radio group has one tab stop and roving keyboard selection skips disabled items 
+    [webkit] › tests/web/e2e/web.spec.js:1528:1 › session: independent clients, reload persistence, reset, expiry 
+    [webkit] › tests/web/e2e/web.spec.js:1693:3 › mobile viewport 390x844 › fixture: narrow layout, touch targets, touch tap/scroll, accessibility 
+    [webkit] › tests/web/e2e/web.spec.js:1842:3 › mobile viewport 390x844 › safe-area CSS is declared for all edges 
+    [webkit] › tests/web/e2e/web.spec.js:1860:3 › mobile viewport 390x844 › Chromium applies safe-area inset overrides 
+    [webkit] › tests/web/e2e/web.spec.js:1899:3 › mobile viewport 390x844 › PWA: manifest, icons, cache-free worker, session/CSRF after install 
