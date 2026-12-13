@@ -11,7 +11,10 @@ from `self.style`, so the compiler no longer materialises a full `node_t`
 temporary in every recursive frame. `padding`/`margins` keep value-receiver
 wrappers for source compatibility.
 
-The tracked-layout deep-tree test depth increased from 16 to 64.
+The tracked-layout deep-tree test depth increased from 16 to 48. The separate
+depth guard in `core/layout.n` is set to 64, so the test stays below the
+guard while still exercising a substantially deeper tree than the previous
+16-level limit.
 
 ## Toolchain
 
@@ -39,14 +42,14 @@ fails, so the `All N tests passed.` summary and every `OK` line were inspected.
 
 | Suite | Result |
 |---|---:|
-| `tests/tests.n` | 88/88 passed |
+| `tests/tests.n` | 89/89 passed |
 | `tests/layout_primitives/layout_primitives.n` | 21/21 passed |
 | `tests/overlays/overlays.n` | 20/20 passed |
 | `tests/rtl_transform/rtl_transform.n` | 13/13 passed |
 | `tests/tooltip/tooltip.n` | 10/10 passed |
 
-The 64-deep test is
-`Test [55/88] tracked layout rehashes ancestors in a deep tree ... OK`.
+The 48-deep test is
+`Test [55/89] tracked layout rehashes ancestors in a deep tree ... OK`.
 All five runs had empty stderr and shell exit status 0.
 
 Raw local log after rebasing onto `30d9ae2`:
@@ -78,3 +81,5 @@ For the common nested-column path, recursive frame cost drops from
 
 This is static arm64 object evidence, not a macOS GUI runtime claim. Real
 macOS/Aqua runtime validation is requested separately from the macOS runner.
+That runtime pass is also the remaining gate for the 64-level fail-closed
+guard; Linux shared-core evidence alone does not close it.

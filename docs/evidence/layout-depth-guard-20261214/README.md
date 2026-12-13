@@ -1,6 +1,7 @@
 # Layout depth guard evidence (2026-12-14)
 
-Base: `main` / `df9b28d801f850733146e0a4037ba57ead542b12`.
+Base: `main` / `30d9ae2` (including #101, #107), plus the deep-frame
+reduction from `f9c47ee`.
 
 Toolchain: pinned Nax `weekly.2026.50`,
 commit `f19737caacc3a7aa270a74ae79ff0cd67fe79bce`,
@@ -11,13 +12,18 @@ Host: Ubuntu 24.04, Linux x86_64, kernel `6.8.0-147-generic`.
 
 ## What changed
 
-`core/layout.n` now enforces `LAYOUT_MAX_DEPTH = 20` independently for the
-measure and arrange recursion. The limit is calibrated from the existing real
-arm64 measurements in
-`docs/evidence/layout-measure-stack-safety-20261213/README.md`, which record a
+`core/layout.n` now enforces `LAYOUT_MAX_DEPTH = 64` independently for the
+measure and arrange recursion. The earlier guard calibration used
+`docs/evidence/layout-measure-stack-safety-20261213/README.md`, which records a
 pass at depth 22 and a real `SIGSEGV` at depth 23/24 with a worst path of about
-102,032 bytes per level. Depth 20 leaves runtime headroom instead of relying on
-the measured boundary.
+102,032 bytes per level. That 20-level prototype was deliberately not shipped:
+it would fail closed for ordinary deep layouts. This branch also applies the
+deep-frame reduction in
+`docs/evidence/linux-layout-frame-opt-20261214/README.md`, which lowers the
+common nested-column recursive cost from about 100,960 B to 31,088 B per
+level (69.2% lower). At 64 levels that is about 1.99 MiB of recursive frame
+work, below the previously measured arm64 stack budget while leaving headroom
+for the test harness and caller frames.
 
 When the limit is reached, layout stops before another recursive frame is
 entered, marks the failure, returns an empty box, and does not cache the
@@ -34,13 +40,18 @@ bash scripts/test-nax.sh tests/tests.n
 bash scripts/test-nax.sh \
   tests/layout_primitives/layout_primitives.n \
   tests/overlays/overlays.n \
+  tests/rtl_transform/rtl_transform.n \
+  tests/tooltip/tooltip.n \
   tests/markdown/markdown.n
 ```
 
 - `tests/tests.n`: **All 89 tests passed**, including
-  `layout depth guard fails closed before stack exhaustion`.
+  `layout depth guard fails closed before stack exhaustion` and the
+  48-deep tracked-layout regression.
 - `tests/layout_primitives/layout_primitives.n`: **All 21 tests passed**.
 - `tests/overlays/overlays.n`: **All 20 tests passed**.
+- `tests/rtl_transform/rtl_transform.n`: **All 13 tests passed**.
+- `tests/tooltip/tooltip.n`: **All 10 tests passed**.
 - `tests/markdown/markdown.n`: **All 14 tests passed**.
 
 Raw logs:
@@ -52,6 +63,7 @@ Raw logs:
 
 These are Linux x86_64 shared-core tests. They are not Linux GUI runtime
 evidence, and they do not claim a new macOS arm64 runtime run. The arm64 basis
-is the existing recorded frame measurement and depth bisect; the remaining
-verification gap is to rerun this regression on a real macOS arm64 host before
-declaring the platform matrix closed.
+is the existing recorded frame measurement and depth bisect plus the new
+static arm64 object frame measurement. The remaining verification gap is to
+rerun this combined regression on a real macOS arm64 host before declaring
+the platform matrix closed.
