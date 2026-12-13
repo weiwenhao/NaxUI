@@ -6730,11 +6730,19 @@ pub fn invalidate_view_all() {
     invalidate_view()
 }
 
-fn invalidate_view() {
+// Mark the view state as changed without asking the host for a frame. Native
+// request_frame() uses this when it schedules the frame itself; keeping the
+// serial bump here means path-scoped layout cannot reuse a stale snapshot
+// after an external, unscoped tree edit.
+pub fn mark_view_changed() {
     g_view_invalidation_serial += 1
     if g_view_invalidation_serial < 0 {
         g_view_invalidation_serial = 1
     }
+}
+
+fn invalidate_view() {
+    mark_view_changed()
     if g_view_invalidation is view_invalidation_fn_t {
         (g_view_invalidation as view_invalidation_fn_t)()
     }
@@ -6807,6 +6815,19 @@ pub fn view_dirty_overflowed(string scope):bool {
     for item in state.scopes {
         if item.scope == scope {
             return item.overflow
+        }
+    }
+    return false
+}
+
+pub fn view_dirty_pending(string scope):bool {
+    if scope.len() == 0 {
+        return false
+    }
+    var state = view_dirty_state()
+    for item in state.scopes {
+        if item.scope == scope {
+            return item.overflow || item.paths.len() > 0
         }
     }
     return false

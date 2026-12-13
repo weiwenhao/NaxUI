@@ -1,0 +1,40 @@
+mod layout_scope_probe
+
+import fmt
+import naxui.core as ui
+import naxui.native as native
+
+fn make_view(ref<ui.signal_t<string>> label, int rows):fn():ui.node_t {
+    return fn():ui.node_t {
+        var children = vec<ui.node_t>.cap_of(rows + 2)
+        children.push(ui.primary_button('Mutate scoped label').on_click(fn() {
+            label.set(fmt.sprintf('scoped-%d', ui.now_ms()))
+        }))
+        children.push(ui.text(label.get()).h(20))
+        var i = 0
+        for i < rows {
+            children.push(ui.text(fmt.sprintf('row-%d', i)).font(12).h(18))
+            i += 1
+        }
+        return ui.column().pad(20).gap(2).fill().with_children(children)
+    }
+}
+
+fn main() {
+    var label = ui.signal_scoped<string>(native.window_layout_scope(0), '0.1', 'initial')
+    var view = make_view(label, 1000)
+    if native.snapshot_main(view, 480, 620) {
+        return
+    }
+    native.run('NaxUI Layout Scope Probe', 480, 620, view)
+    var stats = ui.layout_cache_stats()
+    println(fmt.sprintf(
+        '[layout-scope-probe] full_walks=%d incremental_walks=%d full_nodes=%d incremental_nodes=%d fallbacks=%d dirty_paths=%d',
+        stats.fingerprint_full_walks,
+        stats.fingerprint_incremental_walks,
+        stats.fingerprint_full_nodes,
+        stats.fingerprint_incremental_nodes,
+        stats.fingerprint_fallbacks,
+        stats.dirty_paths,
+    ))
+}
