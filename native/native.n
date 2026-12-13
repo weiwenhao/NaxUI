@@ -1868,6 +1868,14 @@ fn layout_window_root(ref<run_window_t> w):ui.box_t {
     )
 }
 
+fn install_window_layout(ref<run_window_t> w, ui.box_t box) {
+    w.box = box
+    w.layout_epoch = ui.layout_epoch()
+    w.hits_valid = false
+    w.accessibility_dirty = true
+    w.state.dirty = true
+}
+
 fn install_window_target(ref<run_window_t> w, ui.node_t target) {
     w.target_root = target
     w.target_epoch_ms = w.view_epoch_ms
@@ -1898,11 +1906,11 @@ fn rebuild_window(ref<run_window_t> w) {
 
 fn relayout_window(ref<run_window_t> w) {
     ui.mark_view_changed()
-    w.box = layout_root_scrolled(w.root, w.state.width, w.state.height, w.state.scroll_y)
-    w.layout_epoch = ui.layout_epoch()
-    w.hits_valid = false
-    w.accessibility_dirty = true
-    w.state.dirty = true
+    install_window_layout(w, layout_window_root(w))
+}
+
+fn scroll_window_root(ref<run_window_t> w) {
+    install_window_layout(w, layout_window_root(w))
 }
 
 fn ensure_window_hits(ref<run_window_t> w) {
@@ -1986,7 +1994,7 @@ fn apply_root_scroll_delta(ref<run_window_t> w, int delta):int {
     var applied = next - w.state.scroll_y
     if applied != 0 {
         w.state.scroll_y = next
-        relayout_window(w)
+        scroll_window_root(w)
     }
     return applied
 }
@@ -2935,13 +2943,15 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
             w.state.width = next_w
             w.state.height = next_h
             nu_resize(w.state.width, w.state.height)
-            var probe = layout_root_scrolled(
-                w.root, w.state.width, w.state.height, w.state.scroll_y,
+            var box = layout_window_root(w)
+            var limited = clamp_scroll(
+                w.state.scroll_y, scroll_limit(box, w.state.height),
             )
-            w.state.scroll_y = clamp_scroll(
-                w.state.scroll_y, scroll_limit(probe, w.state.height),
-            )
-            relayout_window(w)
+            if limited != w.state.scroll_y {
+                w.state.scroll_y = limited
+                box = layout_window_root(w)
+            }
+            install_window_layout(w, box)
         }
         return
     }
