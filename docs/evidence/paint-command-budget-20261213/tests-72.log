@@ -1,0 +1,104 @@
+$ NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src /usr/bin/time -v bash scripts/test-nax.sh tests/tests.n
+started_utc=2026-12-13T01:24:24Z
+== tests/tests.n ==
+Test [1/72] signal stores and notifies ... OK
+Test [2/72] color hex ... OK
+Test [3/72] tree modifiers ... OK
+Test [4/72] dispatch click by path ... OK
+Test [5/72] input and change events ... OK
+Test [6/72] column layout ... OK
+Test [7/72] fill and hit testing ... OK
+Test [8/72] paint through canvas interface ... OK
+Test [9/72] html escapes and wires events ... OK
+Test [10/72] html input and checkbox ... OK
+Test [11/72] tap toggles checkbox and fires buttons ... OK
+Test [12/72] text wrapping ... OK
+Test [13/72] flex grow shares free height ... OK
+Test [14/72] flex shrink respects min width ... OK
+Test [15/72] flex grow respects max width ... OK
+Test [16/72] stretch fills the cross axis ... OK
+Test [17/72] controlled input and text helpers ... OK
+Test [18/72] html checkbox change is on the input ... OK
+Test [19/72] html emits disabled controls, native checkbox semantics, and favicon ... OK
+Test [20/72] html live input restores focus ... OK
+Test [21/72] box lookup for focus ... OK
+Test [22/72] html emits flex constraints ... OK
+Test [23/72] basis sets column main size ... OK
+Test [24/72] basis sets row main size ... OK
+Test [25/72] row text children keep intrinsic height ... OK
+Test [26/72] row wrap starts a second line ... OK
+Test [27/72] grid places cells by column and row ... OK
+Test [28/72] scroll offset shifts column children ... OK
+Test [29/72] scroll hit testing clips outside children ... OK
+Test [30/72] scroll event reaches the container ... OK
+Test [31/72] window viewport scroll shifts the root and clips painting and hit testing ... OK
+Test [32/72] utf8 editing helpers stay on boundaries ... OK
+Test [33/72] caret snapping uses utf8 boundaries ... OK
+Test [34/72] injected text measure carries bold and drives wrapping ... OK
+Test [35/72] text width cache hits repeats and invalidates measurement hooks ... OK
+Test [36/72] metric and rich caches key every selector and invalidate on clear ... OK
+Test [37/72] text cache stays bounded under unique labels ... OK
+Test [38/72] repeated-label cache benchmark avoids backend measurements ... [text-cache-benchmark] measurements=20000 backend_calls=1 hits=19999 misses=1 elapsed_ms=9
+OK
+Test [39/72] layout cache reuses measure and arrange for identical trees ... OK
+Test [40/72] layout cache invalidates a single subtree edit ... OK
+Test [41/72] layout cache invalidates content, width, theme, font and measure hooks ... OK
+Test [42/72] layout result cache stays bounded under unique roots ... OK
+Test [43/72] layout subtree cache keys inherited direction ... OK
+Test [44/72] layout cache invalidates when a child becomes floating ... OK
+Test [45/72] layout cache invalidates a single child style edit ... OK
+Test [46/72] text cache reset invalidates dependent layout results ... OK
+Test [47/72] repeated 20k-node layout benchmark reuses the cached root ... [layout-cache-benchmark] nodes=20000 first_ms=636 repeat_layouts=20 repeat_ms=496 root_hits=20 root_misses=1 measure_calls=40001 arrange_calls=20001
+OK
+Test [48/72] paint cache replays identical roots without re-recording ... OK
+Test [49/72] paint hash cache reuses one layout epoch across repaints ... OK
+Test [50/72] paint cache invalidates text, style and arranged box changes ... OK
+Test [51/72] paint cache invalidates a single subtree edit ... OK
+Test [52/72] signal-driven tree changes invalidate layout and paint caches ... OK
+Test [53/72] paint cache invalidates theme revisions ... OK
+Test [54/72] paint cache keys floating layers and sibling z order ... OK
+Test [55/72] paint cache invalidates viewport clip and transform context ... OK
+Test [56/72] paint cache bypasses trees with active animations ... OK
+Test [57/72] paint cache stays bounded under unique keys ... OK
+Test [58/72] paint cache bounds total retained commands across large roots ... OK
+Test [59/72] paint cache rejects an oversized root but still paints it ... OK
+Test [60/72] paint cache accounts for slot replacement exactly ... OK
+Test [61/72] paint cache reset zeros command accounting ... OK
+Test [62/72] paint cache defers image backend state to replay ... OK
+Test [63/72] repeated 20k-node paint benchmark replays cached commands ... [paint-cache-benchmark] nodes=20000 first_ms=474 repeat_paints=20 repeat_ms=334 hits=20 misses=1 hash_hits=20 hash_misses=1 commands_recorded=20000 commands_replayed=420000
+OK
+Test [64/72] accessibility tree exposes roles and hints ... OK
+Test [65/72] open select popup exposes an accessible menu ... OK
+Test [66/72] html emits advanced layout css ... OK
+Test [67/72] html exposes aria role and description ... OK
+Test [68/72] html restores selection on live input ... OK
+Test [69/72] style lookup and int parsing ... OK
+Test [70/72] multiline input layout and line helpers ... OK
+Test [71/72] multiline input renders textarea in html ... OK
+Test [72/72] paint multiline editing through canvas ... OK
+All 72 tests passed.
+	Command being timed: "env NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src bash scripts/test-nax.sh tests/tests.n"
+	User time (seconds): 125.16
+	System time (seconds): 12.48
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:17.67
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 13327076
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 3707722
+	Voluntary context switches: 4332
+	Involuntary context switches: 1928
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 81280
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+finished_utc=2026-12-13T01:26:42Z
+exit_code=0
