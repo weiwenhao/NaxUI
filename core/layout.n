@@ -62,6 +62,19 @@ const LAYOUT_LEAF_CACHE_WAYS = 4
 const LAYOUT_LEAF_CACHE_SETS = LAYOUT_LEAF_CACHE_CAPACITY / LAYOUT_LEAF_CACHE_WAYS
 const LAYOUT_PATH_TABLE_CAPACITY = 131072
 const LAYOUT_SCOPE_TABLE_CAPACITY = 64
+const LAYOUT_MAX_DEPTH = 20
+
+int g_layout_measure_depth = 0
+int g_layout_arrange_depth = 0
+bool g_layout_depth_exceeded = false
+
+pub fn layout_max_depth():int {
+    return LAYOUT_MAX_DEPTH
+}
+
+pub fn layout_depth_exceeded():bool {
+    return g_layout_depth_exceeded
+}
 
 pub type layout_cache_stats_t = struct {
     int root_hits
@@ -1436,6 +1449,9 @@ fn layout_measure_cached(node_t n, int avail, layout_hash_t fp):size_t {
     }
     cache.measure_misses += 1
     var measured = n.measure(avail)
+    if g_layout_depth_exceeded {
+        return measured
+    }
     if !entry.valid {
         cache.measure_size += 1
     }
@@ -1639,6 +1655,9 @@ fn layout_leaf_cache_put(layout_hash_t fp, layout_hash_t ctx, string path,
 
 fn layout_cache_begin_layout() {
     g_layout_keys_ready = false
+    g_layout_measure_depth = 0
+    g_layout_arrange_depth = 0
+    g_layout_depth_exceeded = false
 }
 
 fn layout_cache_prepare_root(node_t root) {
@@ -2049,6 +2068,17 @@ fn active_tab_index(node_t n):int {
 }
 
 fn node_t.measure(*self, int avail):size_t {
+    if g_layout_measure_depth >= LAYOUT_MAX_DEPTH {
+        g_layout_depth_exceeded = true
+        return size(0, 0)
+    }
+    g_layout_measure_depth += 1
+    var measured = (*self).measure_guarded(avail)
+    g_layout_measure_depth -= 1
+    return measured
+}
+
+fn node_t.measure_guarded(*self, int avail):size_t {
     g_layout_measure_calls += 1
     if self.kind == kind_t.TEXT && self.style.width >= 0 && self.style.height >= 0 {
         return size(
@@ -4203,6 +4233,20 @@ fn node_t.arrange_compact_row(self, string path, int x, int y, int w, int h):box
 }
 
 fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
+    if g_layout_arrange_depth >= LAYOUT_MAX_DEPTH {
+        g_layout_depth_exceeded = true
+        return layout_empty_box()
+    }
+    g_layout_arrange_depth += 1
+    var arranged = self.arrange_body(path, x, y, w, h)
+    g_layout_arrange_depth -= 1
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
+    return arranged
+}
+
+fn node_t.arrange_body(self, string path, int x, int y, int w, int h):box_t {
     var key = layout_key_lookup(path)
     var ctx = layout_arrange_context()
     if self.children.len() == 0 {
@@ -4225,6 +4269,9 @@ fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
     }
     g_layout_arrange_calls += 1
     var b = self.arrange_impl(path, x, y, w, h)
+    if g_layout_depth_exceeded {
+        return b
+    }
     b.rtl = self.resolved_direction == direction_t.RTL
     b.text_rtl = self.resolved_text_direction == direction_t.RTL
     var pad = resolved_padding(self)
@@ -4286,8 +4333,14 @@ pub fn layout(node_t root, int x, int y, int avail):box_t {
     }
     var resolved = resolve_directions(root)
     var ms = layout_measure_cached(resolved, avail, fp)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_cache_prepare_root(resolved)
     var b = resolved.arrange('0', x, y, ms.w, ms.h)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_root_cache_put(fp, 0, x, y, avail, 0, 0, b)
     return b
 }
@@ -4308,10 +4361,16 @@ pub fn layout_tracked(node_t root, string scope, int generation,
     }
     var resolved = resolve_directions(root)
     var ms = layout_measure_cached(resolved, avail, fp)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_scope_activate(scope)
     layout_cache_prepare_root(resolved)
     var b = resolved.arrange('0', x, y, ms.w, ms.h)
     layout_scope_deactivate()
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_root_cache_put(fp, 0, x, y, avail, 0, 0, b)
     return b
 }
@@ -4338,8 +4397,14 @@ pub fn layout_scrolled(node_t root, int x, int y, int avail, int scroll_y):box_t
     }
     var resolved = resolve_directions(root)
     var ms = layout_measure_cached(resolved, avail, fp)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_cache_prepare_root(resolved)
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_root_cache_put(fp, 1, x, y, avail, 0, scroll_y, b)
     return b
 }
@@ -4360,10 +4425,16 @@ pub fn layout_scrolled_tracked(node_t root, string scope, int generation,
     }
     var resolved = resolve_directions(root)
     var ms = layout_measure_cached(resolved, avail, fp)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_scope_activate(scope)
     layout_cache_prepare_root(resolved)
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     layout_scope_deactivate()
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_root_cache_put(fp, 1, x, y, avail, 0, scroll_y, b)
     return b
 }
@@ -4400,6 +4471,9 @@ fn layout_viewport_result(node_t root, int x, int y, int w, int h,
     layout_cache_prepare_root(resolved)
     var b = resolved.arrange('0', x, y, w, bh)
     layout_scope_deactivate()
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_root_cache_put(fp, 2, x, y, w, h, 0, b)
     return b
 }
@@ -4447,10 +4521,16 @@ fn layout_scrolled_in_viewport_result(node_t root, int x, int y, int avail,
     }
     var resolved = resolve_directions(root)
     var ms = layout_measure_cached(resolved, avail, fp)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_scope_activate(scope)
     layout_cache_prepare_root(resolved)
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     layout_scope_deactivate()
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     layout_root_cache_put(fp, 3, x, y, avail, viewport_h, scroll_y, b)
     return b
 }
