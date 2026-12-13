@@ -1571,6 +1571,7 @@ fn paint_button_label(node_t n, box_t b, canvas_t c, int x, int y, color_t label
 fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int offset_x, int offset_y,
                [string] hover_chain, string scrollbar_hover, string scrollbar_drag,
                string rating_hover, int rating_preview) {
+    var descriptor = widget_desc(n.kind)
     if n.kind == kind_t.TOAST && (b.w <= 0 || b.h <= 0) {
         return
     }
@@ -1620,7 +1621,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
     if bg.a > 0 {
         c.rect(x, y, b.w, b.h, n.style.radius, bg)
     }
-    if !n.disabled && (n.kind == kind_t.BUTTON || n.kind == kind_t.PRIMARY_BUTTON) &&
+    if !n.disabled && descriptor.registered && descriptor.control == widget_control_t.BUTTON &&
        hovered_path(hover_chain, b.path) {
         // Astryx applies --color-overlay-hover across the whole control through
         // a background-color layer, so the hover wash covers the full face

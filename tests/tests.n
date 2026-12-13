@@ -223,6 +223,72 @@ test 'paint through canvas interface' {
     testing.assert(fake.last_text == 'NaxUI')
 }
 
+test 'widget descriptors keep controls on one semantic contract' {
+    var button = ui.widget_desc(ui.kind_t.BUTTON)
+    var primary = ui.widget_desc(ui.kind_t.PRIMARY_BUTTON)
+    var input = ui.widget_desc(ui.kind_t.INPUT)
+    var checkbox = ui.widget_desc(ui.kind_t.CHECKBOX)
+    testing.assert(button.registered)
+    testing.assert(primary.registered)
+    testing.assert(input.registered)
+    testing.assert(checkbox.registered)
+    testing.assert(button.control == primary.control)
+    testing.assert(button.role == 'button')
+    testing.assert(input.role == 'textbox')
+    testing.assert(checkbox.role == 'checkbox')
+    testing.assert(button.hit_target)
+    testing.assert(input.hit_target)
+    testing.assert(checkbox.hit_target)
+    testing.assert(button.focusable)
+    testing.assert(input.focusable)
+    testing.assert(checkbox.focusable)
+    testing.assert(input.editable)
+    testing.assert(!button.editable)
+    testing.assert(!checkbox.editable)
+
+    var root = ui.column().with_children([
+        ui.button('Run'),
+        ui.input('Name'),
+        ui.checkbox('Done', false),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    var hits = ui.hit_test(root, b)
+    var saw_button = false
+    var saw_input = false
+    var saw_checkbox = false
+    var button_focusable = false
+    var input_editable = false
+    var checkbox_focusable = false
+    for hit in hits {
+        if hit.path == '0.0' {
+            saw_button = true
+            button_focusable = hit.focusable
+        }
+        if hit.path == '0.1' {
+            saw_input = true
+            input_editable = hit.editable
+        }
+        if hit.path == '0.2' {
+            saw_checkbox = true
+            checkbox_focusable = hit.focusable
+        }
+    }
+    testing.assert(saw_button)
+    testing.assert(saw_input)
+    testing.assert(saw_checkbox)
+    testing.assert(button_focusable)
+    testing.assert(input_editable)
+    testing.assert(checkbox_focusable)
+    testing.assert(ui.default_role(ui.button('Run')) == 'button')
+    testing.assert(ui.default_role(ui.input('Name')) == 'textbox')
+    testing.assert(ui.default_role(ui.checkbox('Done', false)) == 'checkbox')
+
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, b, canvas, 400, 300)
+    testing.assert(fake.texts >= 3)
+}
+
 test 'html escapes and wires events' {
     var root = ui.column().with_children([
         ui.text('<NaxUI & "friends">'),
