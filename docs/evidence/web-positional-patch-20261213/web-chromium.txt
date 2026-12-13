@@ -1,0 +1,30 @@
+
+Running 23 tests using 1 worker
+
+(node:3124535) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/web/e2e/web.spec.js:239:1 › security: CSRF, same-origin checks, rotation, secure cookie (1.3s)
+  ✓   2 [chromium] › tests/web/e2e/web.spec.js:490:1 › counter: click, controlled input, focus/caret, centering (1.2s)
+  ✓   3 [chromium] › tests/web/e2e/web.spec.js:552:1 › render updates patch compatible trees without replacing the root (835ms)
+  ✓   4 [chromium] › tests/web/e2e/web.spec.js:596:1 › render updates patch unkeyed shape changes without replacing the root (868ms)
+  ✓   5 [chromium] › tests/web/e2e/web.spec.js:631:1 › render updates patch unkeyed removals without replacing the root (814ms)
+  ✓   6 [chromium] › tests/web/e2e/web.spec.js:671:1 › render updates preserve uncontrolled scroll positions (918ms)
+  ✓   7 [chromium] › tests/web/e2e/web.spec.js:698:1 › keyed list reorder keeps node identity, text order, and patch stats (990ms)
+  ✓   8 [chromium] › tests/web/e2e/web.spec.js:744:1 › keyed list insert and delete reuse unaffected DOM nodes (1.1s)
+  ✓   9 [chromium] › tests/web/e2e/web.spec.js:832:1 › keyed list reorder preserves focus and scroll (1.0s)
+  ✓  10 [chromium] › tests/web/e2e/web.spec.js:890:1 › keyed reconciler fails closed for duplicate keys (762ms)
+  ✓  11 [chromium] › tests/web/e2e/web.spec.js:922:1 › keyed reconciler reorders mixed keyed and unkeyed children in place (769ms)
+  ✓  12 [chromium] › tests/web/e2e/web.spec.js:970:1 › todo: checked state, add, remove, labels (1.1s)
+  ✓  13 [chromium] › tests/web/e2e/web.spec.js:1000:1 › fixture: disabled, checkbox, scroll, a11y, multiline, alignment (2.7s)
+  ✓  14 [chromium] › tests/web/e2e/web.spec.js:1135:1 › widgets: tabs, table rows, and the 10k virtual window (1.5s)
+  ✓  15 [chromium] › tests/web/e2e/web.spec.js:1208:1 › form widgets: radio, switch, slider, select, and tree interactions (2.4s)
+  ✓  16 [chromium] › tests/web/e2e/web.spec.js:1320:1 › searchable select filters, reports no matches, and preserves original indices (1.5s)
+  ✓  17 [chromium] › tests/web/e2e/web.spec.js:1402:1 › multi select exposes ARIA state, toggles with pointer and keyboard, and preserves selection (1.7s)
+  ✓  18 [chromium] › tests/web/e2e/web.spec.js:1467:1 › radio group has one tab stop and roving keyboard selection skips disabled items (1.6s)
+  ✓  19 [chromium] › tests/web/e2e/web.spec.js:1528:1 › session: independent clients, reload persistence, reset, expiry (11.3s)
+  ✓  20 [chromium] › tests/web/e2e/web.spec.js:1693:3 › mobile viewport 390x844 › fixture: narrow layout, touch targets, touch tap/scroll, accessibility (2.0s)
+  ✓  21 [chromium] › tests/web/e2e/web.spec.js:1842:3 › mobile viewport 390x844 › safe-area CSS is declared for all edges (691ms)
+  ✓  22 [chromium] › tests/web/e2e/web.spec.js:1860:3 › mobile viewport 390x844 › Chromium applies safe-area inset overrides (1.3s)
+  ✓  23 [chromium] › tests/web/e2e/web.spec.js:1899:3 › mobile viewport 390x844 › PWA: manifest, icons, cache-free worker, session/CSRF after install (2.2s)
+
+  23 passed (43.0s)
