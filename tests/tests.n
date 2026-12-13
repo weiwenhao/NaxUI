@@ -870,6 +870,43 @@ test 'layout leaf cache invalidates on layout revision changes' {
     ui.clear_text_measure()
 }
 
+test 'layout leaf cache skips unchanged siblings in a large single-edit tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(5000)
+    var i = 0
+    for i < 5000 {
+        rows.push(ui.text(fmt.sprintf('row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().with_children(rows)
+    var first = ui.layout(root, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.arrange_calls == 5001)
+    testing.assert(before.leaf_misses == 5000)
+
+    var edited = root
+    edited.children[2500].text = 'row-2500 edited'
+    var second = ui.layout(edited, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits >= 4990)
+    testing.assert(stats.leaf_misses <= before.leaf_misses + 10)
+    testing.assert(stats.arrange_calls <= before.arrange_calls + 11)
+    testing.assert(second.h == first.h)
+    testing.assert(second.children[2499].y == first.children[2499].y)
+    testing.assert(second.children[2500].w >= first.children[2500].w)
+    testing.assert(second.children[2501].y == first.children[2501].y)
+    println(fmt.sprintf(
+        '[layout-leaf-cache-benchmark] leaves=%d first_arrange_calls=%d single_edit_arrange_calls=%d leaf_hits=%d leaf_misses=%d',
+        5000,
+        before.arrange_calls,
+        stats.arrange_calls,
+        stats.leaf_hits,
+        stats.leaf_misses,
+    ))
+}
+
 test 'layout cache invalidates content, width, theme, font and measure hooks' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
