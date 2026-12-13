@@ -593,7 +593,7 @@ test("render updates patch compatible trees without replacing the root", async (
   expect(result.stats.fallback).toBe(0);
 });
 
-test("render updates fall back on shape changes without style accumulation", async ({
+test("render updates patch unkeyed shape changes without replacing the root", async ({
   page,
 }) => {
   await page.goto(urls.todo, { waitUntil: "networkidle" });
@@ -621,10 +621,51 @@ test("render updates fall back on shape changes without style accumulation", asy
       stats: window.__naxuiPatchStats,
     };
   });
-  expect(result.sameRoot).toBe(false);
+  expect(result.sameRoot).toBe(true);
   expect(result.dynamicStyles).toBe(1);
-  expect(result.stats.fallback).toBeGreaterThan(0);
-  expect(result.stats.lastMode).toBe("fallback-shape-change");
+  expect(result.stats.patched).toBeGreaterThan(0);
+  expect(result.stats.fallback).toBe(0);
+  expect(result.stats.lastMode).toBe("patched");
+});
+
+test("render updates patch unkeyed removals without replacing the root", async ({
+  page,
+}) => {
+  await page.goto(urls.todo, { waitUntil: "networkidle" });
+  await expectRendered(page, "NaxUI Todo");
+
+  await page.evaluate(() => {
+    window.__naxuiRootIdentity = document.getElementById("naxui-root");
+    window.__naxuiRootIdentity.__naxuiIdentityMarker = "kept-on-remove";
+    window.__naxuiPatchStats = {
+      patched: 0,
+      fallback: 0,
+      replaced: 0,
+      removed: 0,
+      lastMode: "none",
+    };
+  });
+
+  await page.getByRole("button", { name: "删除" }).first().click();
+  await expect(page.locator("body")).toContainText("2 项 · 2 项未完成");
+
+  const result = await page.evaluate(() => {
+    const root = document.getElementById("naxui-root");
+    return {
+      sameRoot: root === window.__naxuiRootIdentity,
+      rootMarker: root.__naxuiIdentityMarker,
+      dynamicStyles: document.querySelectorAll('style[data-naxui-dynamic="1"]')
+        .length,
+      stats: window.__naxuiPatchStats,
+    };
+  });
+  expect(result.sameRoot).toBe(true);
+  expect(result.rootMarker).toBe("kept-on-remove");
+  expect(result.dynamicStyles).toBe(1);
+  expect(result.stats.patched).toBeGreaterThan(0);
+  expect(result.stats.fallback).toBe(0);
+  expect(result.stats.removed).toBeGreaterThan(0);
+  expect(result.stats.lastMode).toBe("patched");
 });
 
 test("render updates preserve uncontrolled scroll positions", async ({

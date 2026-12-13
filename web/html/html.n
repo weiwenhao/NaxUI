@@ -4361,7 +4361,7 @@ renderTooltipState();
 }
 function patchStats(){
 if(!window.__naxuiPatchStats){
-window.__naxuiPatchStats={patched:0,fallback:0,lastMode:"none"};
+window.__naxuiPatchStats={patched:0,fallback:0,replaced:0,removed:0,lastMode:"none"};
 }
 return window.__naxuiPatchStats;
 }
@@ -4448,11 +4448,19 @@ return null;
 return {keys:keys,unkeyed:unkeyed,anyKeyed:anyKeyed};
 }
 function patchPositionalChildren(el,next,pathMayChange){
-const oldKids=el.childNodes;
 const nextKids=next.childNodes;
-if(oldKids.length!==nextKids.length){return false;}
-for(let i=0;i<oldKids.length;i+=1){
-if(!patchCompatibleNode(oldKids[i],nextKids[i],pathMayChange)){return false;}
+const stats=patchStats();
+for(let i=0;i<nextKids.length;i+=1){
+const oldKid=el.childNodes[i]||null;
+const nextKid=nextKids[i];
+if(oldKid&&patchCompatibleNode(oldKid,nextKid,pathMayChange)){continue;}
+const imported=document.importNode(nextKid,true);
+if(oldKid){el.replaceChild(imported,oldKid);stats.replaced=(stats.replaced||0)+1;}
+else{el.appendChild(imported);}
+}
+while(el.childNodes.length>nextKids.length){
+el.removeChild(el.lastChild);
+stats.removed=(stats.removed||0)+1;
 }
 return true;
 }
@@ -4502,7 +4510,11 @@ const oldInfo=childReconcileInfo(el.childNodes);
 const nextInfo=childReconcileInfo(next.childNodes);
 if(!oldInfo||!nextInfo){return false;}
 if(!oldInfo.anyKeyed&&!nextInfo.anyKeyed){
-return patchPositionalChildren(el,next,pathMayChange);
+return patchPositionalChildren(
+el,
+next,
+pathMayChange||el.childNodes.length!==next.childNodes.length,
+);
 }
 if(!oldInfo.anyKeyed||!nextInfo.anyKeyed){return false;}
 return patchKeyedChildren(el,next);
