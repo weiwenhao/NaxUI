@@ -106,6 +106,7 @@ jobs:
           bash -n tests/smoke/event_linux_smoke.sh
           bash -n tests/smoke/scroll_interaction_linux_smoke.sh
           bash -n tests/smoke/keyboard_linux_smoke.sh
+          bash -n tests/smoke/layout_scope_linux_smoke.sh
           bash -n tests/smoke/multiwindow_linux_smoke.sh
           bash -n tests/smoke/monitor_linux_smoke.sh
           bash -n tests/smoke/transform_linux_smoke.sh
@@ -446,6 +447,17 @@ jobs:
 
       - name: Native Xvfb smoke (resize and expose)
         run: ./tests/smoke/native_smoke.sh
+
+      - name: Build Linux layout-scope probe
+        run: |
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            examples/layout_scope_probe/layout_scope_probe.n \
+            build-linux/layout-scope-probe
+
+      - name: Linux layout-scope incremental Xvfb smoke
+        env:
+          NAXUI_SCOPE_SMOKE_BIN: ${{ github.workspace }}/build-linux/layout-scope-probe
+        run: ./tests/smoke/layout_scope_linux_smoke.sh
 
       - name: Build Linux multiwindow example
         run: |
