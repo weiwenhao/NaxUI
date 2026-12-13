@@ -17,6 +17,9 @@ changes.
 - Added 20k-node layout/paint cache regressions, enlarged the paint cache to
   128 slots and added subtree/style/theme/signal invalidation and eviction
   coverage.
+- Added value-semantic animation timeline controls: delay, finite repeat,
+  normal/reverse/alternate direction, pause/resume, cancel and reduced-motion
+  final values, with matching Web CSS serialization.
 - `naxui-cli agent test` now aggregates every discovered test file through
   the JSON test summary instead of reporting only the last file.
 - `naxui-cli test --json` now includes `schemaVersion` and a summary in
