@@ -203,6 +203,16 @@ function expectPageNonces(html, headers, label) {
   ).toBe(true);
 }
 
+function expectFragmentNonce(body, headers, label) {
+  const csp = headers.get("content-security-policy") || "";
+  const styleNonce = cspNonce(csp, "style-src");
+  expect(styleNonce, label).toMatch(/^[0-9a-f]{64}$/);
+  expect(body, label).toContain(
+    `<style data-naxui-dynamic="1" nonce="${styleNonce}">`,
+  );
+  expect(body, label).not.toMatch(/<script\b/);
+}
+
 function expectSecurityHeaders(headers, label, requireNonce = true) {
   expect(headers.get("x-frame-options"), label).toBe("DENY");
   expect(headers.get("referrer-policy"), label).toBe("same-origin");
@@ -337,7 +347,12 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(legalResponse.status).toBe(200);
   expect(legalResponse.body).toContain("count 1");
   expect(legalResponse.setCookie).toBe("");
-  expectSecurityHeaders(legalResponse.headers, "POST /event", false);
+  expectSecurityHeaders(legalResponse.headers, "POST /event", true);
+  expectFragmentNonce(
+    legalResponse.body,
+    legalResponse.headers,
+    "POST /event",
+  );
   expect(await sessionCount(servers.fixture, legal.cookie)).toBe(1);
 
   const emptyPathSession = await openSession(servers.fixture);
@@ -481,7 +496,8 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   expect(reset.body).toContain("count 0");
   expect(reset.cookie).toMatch(/^[0-9a-f]{64}$/);
   expect(reset.cookie).not.toBe(beforeReset.cookie);
-  expectSecurityHeaders(reset.headers, "POST /session/reset", false);
+  expectSecurityHeaders(reset.headers, "POST /session/reset", true);
+  expectFragmentNonce(reset.body, reset.headers, "POST /session/reset");
   const rotated = await sessionPage(servers.fixture, reset.cookie);
   expect(rotated.csrf).toMatch(/^[0-9a-f]{64}$/);
   expect(rotated.csrf).not.toBe(beforeReset.csrf);

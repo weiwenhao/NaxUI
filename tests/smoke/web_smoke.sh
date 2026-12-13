@@ -147,6 +147,26 @@ assert_security_headers() {
     fi
 }
 
+assert_fragment_style_nonce() {
+    local headers="$1"
+    local body="$2"
+    local label="$3"
+    local csp
+    local nonce
+    csp="$(awk 'BEGIN{IGNORECASE=1} /^Content-Security-Policy:/{sub(/^[^:]*:[ ]*/, ""); gsub(/\r/, ""); print; exit}' "${headers}")"
+    nonce="$(sed -n "s/.*style-src [^;]*'nonce-\([0-9a-f]\{64\}\)'.*/\1/p" <<<"${csp}")"
+    if [[ -z "${nonce}" ]]; then
+        echo "error: ${label} style-src is missing a per-response nonce" >&2
+        cat "${headers}" >&2
+        exit 1
+    fi
+    if ! grep -Fq "<style data-naxui-dynamic=\"1\" nonce=\"${nonce}\">" "${body}"; then
+        echo "error: ${label} fragment is missing the response style nonce" >&2
+        cat "${body}" >&2
+        exit 1
+    fi
+}
+
 assert_resource_headers() {
     local file="$1"
     local label="$2"
@@ -368,7 +388,8 @@ if ! grep -q 'scroll-total 40' <<<"${after_scroll}"; then
     echo "error: scroll event did not reach on_scroll" >&2
     exit 1
 fi
-assert_security_headers "${event_headers}" "POST /event" "0"
+assert_security_headers "${event_headers}" "POST /event" "1"
+assert_fragment_style_nonce "${event_headers}" "${event_body_file}" "POST /event"
 after_negative="$(curl -sf -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -X POST \
     -H "Origin: ${origin}" -H "X-CSRF-Token: ${csrf_token}" \
     --data 'path=0.1&event=scroll&value=-10' \
@@ -418,7 +439,8 @@ if [[ "${reset_status}" != "200" ]]; then
     echo "error: expected POST /session/reset to return 200, got ${reset_status}: $(cat "${reset_body_file}")" >&2
     exit 1
 fi
-assert_security_headers "${reset_headers}" "POST /session/reset" "0"
+assert_security_headers "${reset_headers}" "POST /session/reset" "1"
+assert_fragment_style_nonce "${reset_headers}" "${reset_body_file}" "POST /session/reset"
 
 NAXUI_WEB_BIND_ADDR=0.0.0.0 "${BIN}" "${REMOTE_PORT}" >"${TMPDIR_SMOKE}/remote.log" 2>&1 &
 SERVER_PID_REMOTE=$!

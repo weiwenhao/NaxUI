@@ -1128,7 +1128,9 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         if ui.expire_toasts(next, ui.now_ms()) > 0 {
             next = state.view()
         }
-        var body = html.render_root(next)
+        var nonce = random_token()
+        web_security_headers_nonce(res, nonce)
+        var body = html.render_root_with_nonce(next, nonce)
         lock.unlock()
         content_html(res, body)
     })
@@ -1149,7 +1151,9 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         }
         var session = create_session()
         ui.toast_pause_scope(session.token)
-        var body = html.render_root(session.view())
+        var nonce = random_token()
+        web_security_headers_nonce(res, nonce)
+        var body = html.render_root_with_nonce(session.view(), nonce)
         lock.unlock()
 
         res.headers['Set-Cookie'] = session_cookie(session.token, idle_ttl, secure_cookie)
@@ -1562,7 +1566,9 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         if ui.expire_toasts(next, ui.now_ms()) > 0 {
             next = state.view()
         }
-        var body = html.render_root(next)
+        var nonce = random_token()
+        web_security_headers_nonce(res, nonce)
+        var body = html.render_root_with_nonce(next, nonce)
         lock.unlock()
         content_html(res, body)
     })
@@ -1578,7 +1584,9 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         }
         sessions.del(auth.token)
         var next = create_session(auth.username)
-        var body = html.render_root(next.view())
+        var nonce = random_token()
+        auth_security_headers_nonce(res, nonce)
+        var body = html.render_root_with_nonce(next.view(), nonce)
         lock.unlock()
         res.headers['Set-Cookie'] = session_cookie(next.token, idle_ttl, secure_cookie)
         content_html(res, body)
