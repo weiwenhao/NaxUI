@@ -1,0 +1,15 @@
+== tests/rtl_transform/rtl_transform.n ==
+Test [1/13] direction inherits nearest explicit ancestor and restores ltr ... OK
+Test [2/13] logical padding, margin, and inset resolve per direction ... OK
+Test [3/13] row, wrap, and grid mirror their logical main axis ... OK
+Test [4/13] text start and end alignment follow text direction ... OK
+Test [5/13] transform keeps layout and maps hit geometry ... OK
+Test [6/13] accessibility bounds use the same transformed geometry as hit testing ... OK
+Test [7/13] transformed scroll clip blocks hits outside its bounds ... OK
+Test [8/13] nested transformed scroll clips intersect their effective bounds ... OK
+Test [9/13] sibling hit clips remain isolated ... OK
+Test [10/13] transition settles exactly at its terminal value ... OK
+Test [11/13] repeated transition starts from the current visual value ... OK
+Test [12/13] reduced motion resolves transitions immediately ... OK
+Test [13/13] web css keeps direction, logical edges, transform order, and motion policy ... OK
+All 13 tests passed.
