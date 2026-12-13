@@ -1,0 +1,58 @@
+mod web
+
+import fs
+import io
+import libc
+import syscall
+
+fn ensure_private_dir(string path):void! {
+    var exists = true
+    var st = syscall.stat(path) catch err {
+        exists = false
+        syscall.stat_t{}
+    }
+    if !exists {
+        syscall.mkdir(path, 0o700)
+    } else if !syscall.stat_is_dir(st.mode) {
+        panic('NaxUI Web auth data path is not a directory')
+    }
+    syscall.chmod(path, 0o700)
+}
+
+fn file_content_or_empty(string path):string! {
+    var exists = true
+    var st = syscall.stat(path) catch err {
+        exists = false
+        syscall.stat_t{}
+    }
+    if !exists || !syscall.stat_is_reg(st.mode) {
+        return ''
+    }
+    var file = fs.open(path, syscall.O_RDONLY, 0)
+    var content = file.content()
+    file.close()
+    return content
+}
+
+fn write_private_file(string path, string content):void! {
+    var temp = path + '.tmp-' + random_token().slice(0, 16)
+    var fd = syscall.open(temp, syscall.O_WRONLY | syscall.O_CREAT | syscall.O_TRUNC, 0o600)
+    var data = content as [u8]
+    var offset = 0
+    for offset < data.len() {
+        var chunk = data.slice(offset, data.len())
+        var written = syscall.write(fd, chunk.ref(), chunk.len())
+        if written <= 0 {
+            throw io.OTHER
+        }
+        offset += written
+    }
+    var sync_result = libc.fsync(fd as i32)
+    syscall.close(fd)
+    if sync_result != 0 {
+        throw io.OTHER
+    }
+    syscall.chmod(temp, 0o600)
+    replace_file_atomic(temp, path)
+    syscall.chmod(path, 0o600)
+}

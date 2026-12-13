@@ -48,6 +48,29 @@ function Resolve-Zig {
     throw 'Zig was not found. Run scripts/bootstrap-nax.ps1 or set ZIG to zig.exe.'
 }
 
+function Find-SdkLib([string]$Name) {
+    $sdkDir = Join-Path $Root '.toolchain\sdk'
+    New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
+    $cached = Join-Path $sdkDir $Name.ToLowerInvariant()
+    if (Test-Path -LiteralPath $cached) { return (Resolve-Path -LiteralPath $cached).Path }
+    $roots = @()
+    if ($env:ProgramFiles) { $roots += Join-Path $env:ProgramFiles 'Windows Kits\10\Lib' }
+    $x86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+    if ($x86) { $roots += Join-Path $x86 'Windows Kits\10\Lib' }
+    $found = @()
+    foreach ($root in $roots) {
+        if (Test-Path -LiteralPath $root) {
+            $found += Get-ChildItem -Path $root -Directory |
+                ForEach-Object { Join-Path $_.FullName "um\x64\$Name" } |
+                Where-Object { Test-Path -LiteralPath $_ }
+        }
+    }
+    if ($found.Count -eq 0) { throw "$Name was not found in the installed Windows SDK." }
+    $source = $found | Sort-Object -Descending | Select-Object -First 1
+    Copy-Item -LiteralPath $source -Destination $cached -Force
+    return (Resolve-Path -LiteralPath $cached).Path
+}
+
 $msys = 'C:\msys64\ucrt64\bin'
 if (Test-Path -LiteralPath $msys) { $env:PATH = "$msys;$env:PATH" }
 $env:NAX_ROOT = (Resolve-Path -LiteralPath $NaxSrc).Path
@@ -70,16 +93,26 @@ if (-not $Output.EndsWith('.exe')) { $Output += '.exe' }
 $outDir = Split-Path -Parent $Output
 if ($outDir) { New-Item -ItemType Directory -Force -Path $outDir | Out-Null }
 
-$entropyDir = Join-Path $ProjectRoot '.naxui\build\native\win32\gnu'
-New-Item -ItemType Directory -Force -Path $entropyDir | Out-Null
-$entropyObj = Join-Path $entropyDir 'win32_entropy.obj'
+$nativeDir = Join-Path $ProjectRoot '.naxui\build\native\win32\gnu'
+New-Item -ItemType Directory -Force -Path $nativeDir | Out-Null
+$entropyObj = Join-Path $nativeDir 'win32_entropy.obj'
 Write-Host '== zig cc web/win32_entropy.c =='
 & $zig cc -target x86_64-windows-gnu -O2 -c (Join-Path $Root 'web/win32_entropy.c') -o $entropyObj
 if ($LASTEXITCODE -ne 0) { throw 'zig failed to compile web/win32_entropy.c' }
 
+$secureObj = Join-Path $nativeDir 'win32_secure.obj'
+Write-Host '== zig cc web/win32_secure.c =='
+& $zig cc -target x86_64-windows-gnu -O2 -c (Join-Path $Root 'web/win32_secure.c') -o $secureObj
+if ($LASTEXITCODE -ne 0) { throw 'zig failed to compile web/win32_secure.c' }
+
+$advapi = Find-SdkLib 'Advapi32.Lib'
 Write-Host "== nax build $Source =="
-$entropyLinkFlag = $entropyObj.Replace('\', '/')
-& $nax build --target windows_amd64 -o $Output --ldflags $entropyLinkFlag $Source
+$nativeLinkFlags = @(
+    $entropyObj.Replace('\', '/'),
+    $secureObj.Replace('\', '/'),
+    $advapi.Replace('\', '/')
+) -join ' '
+& $nax build --target windows_amd64 -o $Output --ldflags $nativeLinkFlags $Source
 if ($LASTEXITCODE -ne 0) { throw "nax build failed for $Source" }
 if (-not (Test-Path -LiteralPath $Output)) { throw "nax build did not produce $Output" }
 Write-Host "built $Output ($((Get-Item -LiteralPath $Output).Length) bytes)"
