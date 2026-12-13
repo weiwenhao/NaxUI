@@ -133,6 +133,18 @@ function expectCspNonces(result, label) {
   expect(result.html, label).toContain(`<style nonce="${styleNonce}">`);
 }
 
+function expectFragmentNonce(result, label) {
+  const csp = result.headers.get("content-security-policy") || "";
+  const styleNonce = csp.match(
+    /(?:^|; )style-src [^;]*'nonce-([0-9a-f]{64})'/,
+  )?.[1];
+  expect(styleNonce, label).toMatch(/^[0-9a-f]{64}$/);
+  expect(result.body, label).toContain(
+    `<style data-naxui-dynamic="1" nonce="${styleNonce}">`,
+  );
+  expect(result.body, label).not.toMatch(/<script\b/);
+}
+
 test.beforeAll(async () => {
   if (!BIN_DIR) {
     throw new Error("NAXUI_WEB_BIN_DIR must point at built Web server binaries");
@@ -239,6 +251,7 @@ test("login, authenticated CSRF, origin checks, logout, and fixation", async () 
   const valid = await event(server, authenticated.cookie, csrf);
   expect(valid.status).toBe(200);
   expect(valid.body).toContain("count 1");
+  expectFragmentNonce(valid, "authenticated /event");
 
   const missingLogoutCsrf = await logout(server, { cookie: authenticated.cookie });
   expect(missingLogoutCsrf.status).toBe(403);
@@ -273,6 +286,7 @@ test("session reset preserves the user and rotates session and CSRF", async () =
   expect(rotated.cookie).toMatch(/^[0-9a-f]{64}$/);
   expect(rotated.cookie).not.toBe(authenticated.cookie);
   expect(rotated.body).toContain("count 0");
+  expectFragmentNonce(rotated, "authenticated /session/reset");
 
   const rotatedPage = await pageFor(server, rotated.cookie);
   expect(rotatedPage.html).toContain("Signed in as <strong>alice</strong>");
