@@ -9,7 +9,7 @@
 
 - 值语义节点树、链式修饰符、泛型 `signal<T>`、`ref` 状态和闭包事件。
 - `event_t` 覆盖点击、逐键输入、复选框变化、纵向 `scroll`、独立横向 `scroll_x`、pointer down/up/cancel、wheel 与 focus/blur 事件；`ui.dispatch`/`dispatch_focused`/`tap_at` 按稳定命中路径执行 capture → target → bubble，`on_click_capture`/`on_click_bubble` 与通用 `on_event_capture`/`on_event_bubble` 共享 `propagation_t.stop()` 拦截语义；无效路径 fail-closed，禁用节点自身不执行回调但仍可把事件送到子节点。值语义 `pointer_capture_t` 把匹配 pointer-id 的 move/up/cancel 路由回 press target，焦点变化按 blur(old) → focus(new) 派发。
-- 事件传播在 `tests/events/events.n` 18/18 覆盖顺序、target/ancestor 拦截、无效路径、禁用祖先、原生 tap、pointer capture、wheel、焦点过渡与最深可点击目标；`tests/web/e2e/event-model.spec.js` 在 Chromium/Firefox 覆盖 `data-pointer-*`、`data-wheel`、`data-focus/blur`；Linux GTK 与 X11 在 Xvfb 中用真实 `xdotool` 点击验证同一 capture/target/bubble 路径，证据见 [`evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md)。Web HTTP 无跨请求状态，pointer capture 仅为浏览器侧 best effort，多指只跟踪最近一次 press target。
+- 事件传播在 `tests/events/events.n` 20/20 覆盖顺序、target/ancestor 拦截、无效路径、禁用祖先、原生 tap、pointer capture、wheel、焦点过渡、窗口焦点丢失 blur 一次与最深可点击目标；`tests/web/e2e/event-model.spec.js` 在 Chromium/Firefox 覆盖 `data-pointer-*`、`data-wheel`、`data-focus/blur`；Linux GTK 与 X11 在 Xvfb 中用真实 `xdotool` 点击验证同一 capture/target/bubble 路径，证据见 [`evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md)。Web HTTP 无跨请求状态，pointer capture 仅为浏览器侧 best effort，多指只跟踪最近一次 press target。
 - column/row、`grow`/`shrink`/`basis`、`min_*`/`max_*`、`stretch`、row wrap、grid、tabs/table、滚动容器、裁剪和命中测试。
 - `ui.tabs` 的 tab strip 与活动 panel、`ui.table` 的 header/rows/columns、固定列宽/对齐和 row-click；虚拟列表按 `scroll_y` 只物化可见窗口加 overscan。
 - 表单/交互控件：`ui.radio`/`ui.radio_group`、`ui.switch`、`ui.slider`、`ui.select_menu`/`ui.multi_select_menu` 和可组合的 `ui.tree_node`/`ui.tree`。它们共享 `value` 语义、禁用状态、焦点路径、原生命中/键盘路径和 Web ARIA；select 支持可搜索过滤和多选，radio group 使用 roving focus。
@@ -666,7 +666,7 @@ smoke 会打包并 `lsregister` `.app`，检查 document type/UTI/URL scheme；�
 `duti`，因此没有修改或断言默认 `.naxdoc` handler，实际 blocker 写入 `summary.txt`。
 `NAXUI_MACOS_AQUA_SMOKE=1 ./scripts/test-nax-macos.sh` 的纯 Nax 部分上次 macOS
 macOS 实测为 **259/259**；2026-12-13 Linux pinned 全量为
-`tests/tests.n` **72/72**、总计 **336/336**（含文本测量缓存 4 项、layout/arrange/paint/hash 缓存 29 项、float 常量 2/2、fuzz 5/5、事件传播 18/18、select popup 可访问菜单回归），
+`tests/tests.n` **72/72**、总计 **338/338**（含文本测量缓存 4 项、layout/arrange/paint/hash 缓存 29 项、float 常量 2/2、fuzz 5/5、事件传播 20/20、select popup 可访问菜单回归），
 尚未在 macOS 复跑。overlay 场景还在干净的 `build-macos/smoke/overlays-clean-2`
 输出目录以独立 smoke 完成 full `SUMMARY PASS`，并生成了公开 AX 剪枝、
 dialog/popover state 和 toast live-region 断言。此次没有把完整 Aqua driver
@@ -680,7 +680,7 @@ Windows/Linux 的 CI 只做编译/静态检查，不冒充 GUI 运行时证据�
 ## 工具链与交付
 
 - `scripts/bootstrap-nax.sh` / `bootstrap-nax.ps1` 下载并校验固定 Nax tarball，生成运行时和编译器。
-- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行核心、键盘、事件传播、rich text、markdown、rich editor、alignment、layout primitives、Web layout serializer、RTL/transform/transition、float 常量、widgets、控件广度 wave 1、Web 控件语义、overlays、tooltip、visuals、accessibility labels、desktop、multiwindow、desktop_shell、desktop_lifecycle、SVG 和 fuzz 测试；2026-12-13 Linux pinned 全量结果分别为 **72/72**、**8/8**、**18/18**、**15/15**、**14/14**、**18/18**、**9/9**、**21/21**、**2/2**、**13/13**、**2/2**、**26/26**、**13/13**、**8/8**、**20/20**、**10/10**、**12/12**、**1/1**、**4/4**、**7/7**、**7/7**、**14/14**、**17/17** 和 **5/5**（共 **336/336**）。
+- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行核心、键盘、事件传播、rich text、markdown、rich editor、alignment、layout primitives、Web layout serializer、RTL/transform/transition、float 常量、widgets、控件广度 wave 1、Web 控件语义、overlays、tooltip、visuals、accessibility labels、desktop、multiwindow、desktop_shell、desktop_lifecycle、SVG 和 fuzz 测试；2026-12-13 Linux pinned 全量结果分别为 **72/72**、**8/8**、**20/20**、**15/15**、**14/14**、**18/18**、**9/9**、**21/21**、**2/2**、**13/13**、**2/2**、**26/26**、**13/13**、**8/8**、**20/20**、**10/10**、**12/12**、**1/1**、**4/4**、**7/7**、**7/7**、**14/14**、**17/17** 和 **5/5**（共 **338/338**）。
 - `scripts/package-native.sh` / `package-native.ps1` 生成含 `naxui-native`、README、DESIGN、`package.toml` 和 `BUILD_INFO` 的归档，并写出 SHA-256。
 - macOS 默认 ad-hoc `codesign`；只有提供 Developer ID/公证凭据时才执行真实签名和 `notarytool --wait`。Windows `signtool` 签名带 RFC 3161 时间戳。
 - `scripts/package-macos-app.sh` 生成可运行 `NaxUI.app` 和带 Applications symlink 的 DMG；`scripts/package-linux-packages.sh` 生成 deb/rpm；`scripts/package-windows-installer.ps1` 生成 per-user NSIS 安装器。
