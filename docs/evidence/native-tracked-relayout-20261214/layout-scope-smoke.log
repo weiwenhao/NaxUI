@@ -1,0 +1,2 @@
+[layout-scope-probe] full_walks=3 incremental_walks=1 full_nodes=3009 incremental_nodes=2 fallbacks=0 dirty_paths=1
+layout-scope-linux-smoke PASS
