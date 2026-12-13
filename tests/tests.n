@@ -907,6 +907,331 @@ test 'layout leaf cache skips unchanged siblings in a large single-edit tree' {
     ))
 }
 
+test 'tracked layout reuses a scoped fingerprint for an unchanged tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var first = ui.layout_tracked(root, 'scope-stable', 7, 0, 0, 300)
+    var first_stats = ui.layout_cache_stats()
+    testing.assert(first_stats.fingerprint_full_walks == 1)
+    testing.assert(first_stats.fingerprint_full_nodes == 4)
+    var second = ui.layout_tracked(root, 'scope-stable', 7, 0, 0, 300)
+    var second_stats = ui.layout_cache_stats()
+    testing.assert(second_stats.root_hits == 1)
+    testing.assert(second_stats.fingerprint_full_walks == 1)
+    testing.assert(second_stats.fingerprint_full_nodes == first_stats.fingerprint_full_nodes)
+    testing.assert(second.children.len() == first.children.len())
+    testing.assert(second.children[1].y == first.children[1].y)
+}
+
+test 'tracked layout incrementally rehashes only a dirty subtree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var first = ui.layout_tracked(root, 'scope-dirty', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var edited = root
+    edited.children[1].text = 'bravo edited much wider'
+    var marker = ui.signal_scoped<string>('scope-dirty', '0.1', 'bravo')
+    marker.set('bravo edited much wider')
+    var second = ui.layout_tracked(edited, 'scope-dirty', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+    testing.assert(stats.dirty_paths == before.dirty_paths + 1)
+    testing.assert(stats.fingerprint_incremental_nodes < before.fingerprint_full_nodes)
+    testing.assert(stats.leaf_hits >= before.leaf_hits + 2)
+    testing.assert(stats.arrange_calls - before.arrange_calls <= 2)
+    testing.assert(second.children[1].w > first.children[1].w)
+    testing.assert(second.children[0].y == first.children[0].y)
+}
+
+test 'tracked layout falls back when a scope generation changes without a dirty path' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-generation', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var second = ui.layout_tracked(root, 'scope-generation', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 2)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks)
+}
+
+test 'tracked layout falls back when an unscoped signal invalidates the view' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-serial', 4, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var state = ui.signal<int>(0)
+    state.set(1)
+    var second = ui.layout_tracked(root, 'scope-serial', 4, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 1)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks)
+}
+
+test 'tracked layout handles a structural insert when the parent is dirty' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('charlie').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-struct-parent', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var inserted = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var marker = ui.signal_scoped<string>('scope-struct-parent', '0', 'root')
+    marker.set('root')
+    var second = ui.layout_tracked(inserted, 'scope-struct-parent', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 3)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+}
+
+test 'tracked layout falls back on an unmarked structural insert' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('charlie').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-struct-child', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var inserted = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var marker = ui.signal_scoped<string>('scope-struct-child', '0.1', 'bravo')
+    marker.set('bravo')
+    var second = ui.layout_tracked(inserted, 'scope-struct-child', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 3)
+    testing.assert(stats.fingerprint_fallbacks > before.fingerprint_fallbacks)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+}
+
+test 'tracked layout falls back when a dirty path is missing' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-missing-path', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var marker = ui.signal_scoped<string>('scope-missing-path', '0.9', 'missing')
+    marker.set('missing')
+    var second = ui.layout_tracked(root, 'scope-missing-path', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks + 1)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+}
+
+test 'public scoped wrappers reuse generation-zero fingerprints' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+    ])
+    var first = ui.layout_scoped(root, 'scope-wrapper', 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var second = ui.layout_scoped(root, 'scope-wrapper', 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == first.children.len())
+    testing.assert(stats.root_hits == before.root_hits + 1)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks)
+
+    var scrolled = ui.layout_scrolled_in_viewport_scoped(
+        root, 'scope-wrapper-scroll', 0, 0, 300, 0, 120,
+    )
+    var scroll_before = ui.layout_cache_stats()
+    var scrolled_again = ui.layout_scrolled_in_viewport_scoped(
+        root, 'scope-wrapper-scroll', 0, 0, 300, 0, 120,
+    )
+    var scroll_stats = ui.layout_cache_stats()
+    testing.assert(scrolled_again.children.len() == scrolled.children.len())
+    testing.assert(scroll_stats.root_hits == scroll_before.root_hits + 1)
+    testing.assert(scroll_stats.fingerprint_full_walks == scroll_before.fingerprint_full_walks)
+}
+
+test 'invalidate_view_all forces a full walk after a direct unmarked edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+    ])
+    var first = ui.layout_tracked(root, 'scope-direct-edit', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var edited = root
+    edited.children[0].text = 'alpha edited much wider'
+    ui.invalidate_view_all()
+    var second = ui.layout_tracked(edited, 'scope-direct-edit', 1, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children[0].w > first.children[0].w)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.fingerprint_full_nodes > before.fingerprint_full_nodes)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks)
+}
+
+test 'tracked layout does not reuse a scope across context revisions' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-revision', 1, 0, 0, 300)
+    var before_theme = ui.layout_cache_stats()
+    ui.set_theme(ui.astryx_light_theme())
+    var themed = ui.layout_tracked(root, 'scope-revision', 1, 0, 0, 300)
+    var after_theme = ui.layout_cache_stats()
+    testing.assert(themed.children.len() == 2)
+    testing.assert(after_theme.root_misses == before_theme.root_misses + 1)
+    ui.reset_theme()
+    var reset = ui.layout_tracked(root, 'scope-revision', 1, 0, 0, 300)
+    var after_reset = ui.layout_cache_stats()
+    testing.assert(reset.children.len() == 2)
+    testing.assert(after_reset.root_misses == after_theme.root_misses + 1)
+
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var measured = ui.column().w(300).with_children([ui.text('metrics').h(20)])
+    ui.layout_tracked(measured, 'scope-hook', 1, 0, 0, 300)
+    var before_hook = ui.layout_cache_stats()
+    ui.reset_text_cache()
+    var after_cache_reset = ui.layout_tracked(measured, 'scope-hook', 1, 0, 0, 300)
+    var after_reset_stats = ui.layout_cache_stats()
+    testing.assert(after_cache_reset.children.len() == 1)
+    testing.assert(after_reset_stats.root_misses == before_hook.root_misses + 1)
+
+    var before_measure_hook = after_reset_stats
+    ui.set_text_measure(counting_text_measure)
+    var after_hook = ui.layout_tracked(measured, 'scope-hook', 1, 0, 0, 300)
+    var after_hook_stats = ui.layout_cache_stats()
+    testing.assert(after_hook.children.len() == 1)
+    testing.assert(after_hook_stats.root_misses == before_measure_hook.root_misses + 1)
+    ui.clear_text_measure()
+    ui.reset_text_cache()
+}
+
+test 'tracked layout rehashes ancestors in a deep tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var depth = 64
+    var root = ui.column().with_children([
+        ui.text('deep leaf').font(12),
+        ui.text('sibling-0').font(12),
+    ])
+    var level = 0
+    for level < depth {
+        root = ui.column().with_children([
+            root,
+            ui.text(fmt.sprintf('sibling-%d', level + 1)).font(12),
+        ])
+        level += 1
+    }
+    var path = '0'
+    var step = 0
+    for step < depth + 1 {
+        path = path + '.0'
+        step += 1
+    }
+    var first = ui.layout_tracked(root, 'scope-deep', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.fingerprint_full_nodes == 2 * depth + 3)
+
+    var edited_root = ui.column().with_children([
+        ui.text('deep leaf edited much wider').font(12),
+        ui.text('sibling-0').font(12),
+    ])
+    level = 0
+    for level < depth {
+        edited_root = ui.column().with_children([
+            edited_root,
+            ui.text(fmt.sprintf('sibling-%d', level + 1)).font(12),
+        ])
+        level += 1
+    }
+    var marker = ui.signal_scoped<string>('scope-deep', path, 'deep leaf')
+    marker.set('deep leaf edited much wider')
+    var second = ui.layout_tracked(edited_root, 'scope-deep', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.fingerprint_full_nodes == before.fingerprint_full_nodes)
+    testing.assert(stats.fingerprint_incremental_nodes == depth + 2)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(second.children.len() == 2)
+    testing.assert(second.children[1].y == first.children[1].y)
+    testing.assert(second.children[1].w == first.children[1].w)
+    testing.assert(second.children[0].w >= first.children[0].w)
+}
+
+test 'scoped layout benchmark rehashes one leaf path instead of the full tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(5000)
+    var i = 0
+    for i < 5000 {
+        rows.push(ui.text(fmt.sprintf('row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().with_children(rows)
+    var first = ui.layout_tracked(root, 'scope-benchmark', 1, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.fingerprint_full_nodes == 5001)
+
+    var edited = root
+    edited.children[2500].text = 'row-2500 edited'
+    var marker = ui.signal_scoped<string>('scope-benchmark', '0.2500', 'row-2500')
+    marker.set('row-2500 edited')
+    var second = ui.layout_tracked(edited, 'scope-benchmark', 2, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.fingerprint_full_nodes == before.fingerprint_full_nodes)
+    testing.assert(stats.fingerprint_incremental_nodes < 20)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(stats.dirty_paths == 1)
+    testing.assert(second.children[2499].y == first.children[2499].y)
+    testing.assert(second.children[2500].y == first.children[2500].y)
+    testing.assert(second.children[2500].w > first.children[2500].w)
+    testing.assert(second.children[2501].y == first.children[2501].y)
+    println(fmt.sprintf(
+        '[scoped-layout-benchmark] leaves=%d full_nodes=%d incremental_nodes=%d full_walks=%d incremental_walks=%d fallbacks=%d dirty_paths=%d',
+        5000,
+        stats.fingerprint_full_nodes,
+        stats.fingerprint_incremental_nodes,
+        stats.fingerprint_full_walks,
+        stats.fingerprint_incremental_walks,
+        stats.fingerprint_fallbacks,
+        stats.dirty_paths,
+    ))
+}
+
 test 'layout cache invalidates content, width, theme, font and measure hooks' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
