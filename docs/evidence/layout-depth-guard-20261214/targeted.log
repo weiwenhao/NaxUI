@@ -1,0 +1,62 @@
+== tests/layout_primitives/layout_primitives.n ==
+Test [1/21] aspect derives from a known column width and clamps min/max ... OK
+Test [2/21] aspect derives from a known row height and wins on one axis only ... OK
+Test [3/21] aspect works in grid and keeps absolute children out of cells ... OK
+Test [4/21] absolute removes a child from flow and uses the padding-box origin ... OK
+Test [5/21] absolute insets resolve offsets and auto sizes ... OK
+Test [6/21] absolute hit testing respects clipping and child order ... OK
+Test [7/21] z orders sibling paint and hit testing with stable ties and floating last ... OK
+Test [8/21] sticky sticks to the top and clamps at the container end ... OK
+Test [9/21] four-edge sticky pins per axis and supports both axes on one child ... OK
+Test [10/21] sticky edge setters are deterministic and remain direct-child-only ... OK
+Test [11/21] nested scroll exposes deepest-first routing and extents ... OK
+Test [12/21] horizontal and dual-axis geometry reserve the corner and block child hits ... OK
+Test [13/21] horizontal routing and keyboard use the requested axis and chain leftovers ... OK
+Test [14/21] horizontal scroll events expose the x delta through callbacks and state helpers ... OK
+Test [15/21] scrollbar thumb geometry is deterministic ... OK
+Test [16/21] scrollbar geometry drives paint, hit blocking, page, and thumb drag ... OK
+Test [17/21] nested keyboard scroll consumes inner first and passes the remainder ... OK
+Test [18/21] keyboard page, home, end, and non-overflow containers follow the chain ... OK
+Test [19/21] keyboard scroll callbacks receive each container actual delta ... OK
+Test [20/21] baseline alignment uses injected ascent metrics ... OK
+Test [21/21] web css emits aspect, absolute, sticky, and relative parents ... OK
+All 21 tests passed.
+== tests/overlays/overlays.n ==
+Test [1/20] overlay primitives layout above content and hidden entries do not hit ... OK
+Test [2/20] overlay accessibility prunes closed entries and publishes open state ... OK
+Test [3/20] modal focus scope wraps and excludes the underlay ... OK
+Test [4/20] top overlay dismissal walks the last open layer ... OK
+Test [5/20] popover anchors to its trigger and only open panels hit-test ... OK
+Test [6/20] popover flips above near the bottom edge ... OK
+Test [7/20] popover honors an explicit top placement and can disable flip ... OK
+Test [8/20] popover clamps horizontally at both viewport edges ... OK
+Test [9/20] popover keeps every corner inside the viewport safe area ... OK
+Test [10/20] popover follows a trigger inside a scrolling container ... OK
+Test [11/20] scrolled root keeps the viewport for popover collision ... OK
+Test [12/20] fully clipped trigger does not leave a dangling popover panel ... OK
+Test [13/20] toast expiry uses a deterministic clock and default timeout ... OK
+Test [14/20] toast actions and dismissal dispatch through semantic callbacks ... OK
+Test [15/20] overlay paint orders floating layers last and paints the modal backdrop ... OK
+Test [16/20] paint keeps popover surfaces opaque and modal scrim full-viewport ... OK
+Test [17/20] toast stack enforces default cap and once-only oldest dismissal ... OK
+Test [18/20] toast queue keeps overflow hidden without dismissing it ... OK
+Test [19/20] toast hover pause resumes from remaining time and dismisses once ... OK
+Test [20/20] web overlay markup exposes dialog popup status and stack semantics ... OK
+All 20 tests passed.
+== tests/markdown/markdown.n ==
+Test [1/14] empty input produces an empty existing-node document ... OK
+Test [2/14] headings use one through six levels and reject malformed hashes ... OK
+Test [3/14] paragraph inline markup is value-semantic and escaped punctuation stays literal ... OK
+Test [4/14] safe links are allowlisted and unsafe links degrade to label text ... OK
+Test [5/14] ordered and unordered lists retain nesting and markers ... OK
+Test [6/14] nested blockquotes recurse through existing columns ... OK
+Test [7/14] fenced code is literal, escaped as text, and unclosed fences fail safely ... OK
+Test [8/14] malformed inline markers remain literal without panic ... OK
+Test [9/14] raw HTML and script payloads become escaped text in Web output ... OK
+Test [10/14] long text is bounded and never drops the plain projection ... OK
+Test [11/14] Web serialization emits semantic tags only inside the Markdown document ... OK
+Test [12/14] deep Markdown inside layout containers does not exhaust the render stack ... OK
+Test [13/14] Markdown never changes the rich editor or plain Text contracts ... OK
+Test [14/14] test fixture summary ... markdown core fixture loaded 1 assertions
+OK
+All 14 tests passed.

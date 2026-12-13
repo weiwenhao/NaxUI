@@ -1,0 +1,96 @@
+== tests/tests.n ==
+Test [1/89] signal stores and notifies ... OK
+Test [2/89] color hex ... OK
+Test [3/89] tree modifiers ... OK
+Test [4/89] dispatch click by path ... OK
+Test [5/89] input and change events ... OK
+Test [6/89] column layout ... OK
+Test [7/89] fill and hit testing ... OK
+Test [8/89] paint through canvas interface ... OK
+Test [9/89] html escapes and wires events ... OK
+Test [10/89] html input and checkbox ... OK
+Test [11/89] tap toggles checkbox and fires buttons ... OK
+Test [12/89] text wrapping ... OK
+Test [13/89] flex grow shares free height ... OK
+Test [14/89] flex shrink respects min width ... OK
+Test [15/89] flex grow respects max width ... OK
+Test [16/89] stretch fills the cross axis ... OK
+Test [17/89] controlled input and text helpers ... OK
+Test [18/89] html checkbox change is on the input ... OK
+Test [19/89] html emits disabled controls, native checkbox semantics, and favicon ... OK
+Test [20/89] html live input restores focus ... OK
+Test [21/89] box lookup for focus ... OK
+Test [22/89] html emits flex constraints ... OK
+Test [23/89] basis sets column main size ... OK
+Test [24/89] basis sets row main size ... OK
+Test [25/89] row text children keep intrinsic height ... OK
+Test [26/89] row wrap starts a second line ... OK
+Test [27/89] grid places cells by column and row ... OK
+Test [28/89] scroll offset shifts column children ... OK
+Test [29/89] scroll hit testing clips outside children ... OK
+Test [30/89] scroll event reaches the container ... OK
+Test [31/89] window viewport scroll shifts the root and clips painting and hit testing ... OK
+Test [32/89] utf8 editing helpers stay on boundaries ... OK
+Test [33/89] caret snapping uses utf8 boundaries ... OK
+Test [34/89] injected text measure carries bold and drives wrapping ... OK
+Test [35/89] text width cache hits repeats and invalidates measurement hooks ... OK
+Test [36/89] metric and rich caches key every selector and invalidate on clear ... OK
+Test [37/89] text cache stays bounded under unique labels ... OK
+Test [38/89] repeated-label cache benchmark avoids backend measurements ... [text-cache-benchmark] measurements=20000 backend_calls=1 hits=19999 misses=1 elapsed_ms=10
+OK
+Test [39/89] layout cache reuses measure and arrange for identical trees ... OK
+Test [40/89] layout cache invalidates a single subtree edit ... OK
+Test [41/89] layout leaf cache reuses unchanged siblings after an edit ... OK
+Test [42/89] layout leaf cache keys paths instead of content alone ... OK
+Test [43/89] layout leaf cache invalidates on layout revision changes ... OK
+Test [44/89] layout leaf cache skips unchanged siblings in a large single-edit tree ... [layout-leaf-cache-benchmark] leaves=5000 first_arrange_calls=5001 single_edit_arrange_calls=5007 leaf_hits=4995 leaf_misses=5005
+OK
+Test [45/89] tracked layout reuses a scoped fingerprint for an unchanged tree ... OK
+Test [46/89] tracked layout incrementally rehashes only a dirty subtree ... OK
+Test [47/89] tracked layout falls back when a scope generation changes without a dirty path ... OK
+Test [48/89] tracked layout falls back when an unscoped signal invalidates the view ... OK
+Test [49/89] tracked layout handles a structural insert when the parent is dirty ... OK
+Test [50/89] tracked layout falls back on an unmarked structural insert ... OK
+Test [51/89] tracked layout falls back when a dirty path is missing ... OK
+Test [52/89] public scoped wrappers reuse generation-zero fingerprints ... OK
+Test [53/89] invalidate_view_all forces a full walk after a direct unmarked edit ... OK
+Test [54/89] tracked layout does not reuse a scope across context revisions ... OK
+Test [55/89] tracked layout rehashes ancestors in a deep tree ... OK
+Test [56/89] layout depth guard fails closed before stack exhaustion ... OK
+Test [57/89] scoped layout benchmark rehashes one leaf path instead of the full tree ... [scoped-layout-benchmark] leaves=5000 full_nodes=5001 incremental_nodes=2 full_walks=1 incremental_walks=1 fallbacks=0 dirty_paths=1
+OK
+Test [58/89] layout cache invalidates content, width, theme, font and measure hooks ... OK
+Test [59/89] layout result cache stays bounded under unique roots ... OK
+Test [60/89] layout subtree cache keys inherited direction ... OK
+Test [61/89] layout cache invalidates when a child becomes floating ... OK
+Test [62/89] layout cache invalidates a single child style edit ... OK
+Test [63/89] text cache reset invalidates dependent layout results ... OK
+Test [64/89] repeated 20k-node layout benchmark reuses the cached root ... [layout-cache-benchmark] nodes=20000 first_ms=739 repeat_layouts=20 repeat_ms=514 root_hits=20 root_misses=1 measure_calls=40001 arrange_calls=20001
+OK
+Test [65/89] paint cache replays identical roots without re-recording ... OK
+Test [66/89] paint hash cache reuses one layout epoch across repaints ... OK
+Test [67/89] paint cache invalidates text, style and arranged box changes ... OK
+Test [68/89] paint cache invalidates a single subtree edit ... OK
+Test [69/89] signal-driven tree changes invalidate layout and paint caches ... OK
+Test [70/89] paint cache invalidates theme revisions ... OK
+Test [71/89] paint cache keys floating layers and sibling z order ... OK
+Test [72/89] paint cache invalidates viewport clip and transform context ... OK
+Test [73/89] paint cache bypasses trees with active animations ... OK
+Test [74/89] paint cache stays bounded under unique keys ... OK
+Test [75/89] paint cache bounds total retained commands across large roots ... OK
+Test [76/89] paint cache rejects an oversized root but still paints it ... OK
+Test [77/89] paint cache accounts for slot replacement exactly ... OK
+Test [78/89] paint cache reset zeros command accounting ... OK
+Test [79/89] paint cache defers image backend state to replay ... OK
+Test [80/89] repeated 20k-node paint benchmark replays cached commands ... [paint-cache-benchmark] nodes=20000 first_ms=518 repeat_paints=20 repeat_ms=359 hits=20 misses=1 hash_hits=20 hash_misses=1 commands_recorded=20000 commands_replayed=420000
+OK
+Test [81/89] accessibility tree exposes roles and hints ... OK
+Test [82/89] open select popup exposes an accessible menu ... OK
+Test [83/89] html emits advanced layout css ... OK
+Test [84/89] html exposes aria role and description ... OK
+Test [85/89] html restores selection on live input ... OK
+Test [86/89] style lookup and int parsing ... OK
+Test [87/89] multiline input layout and line helpers ... OK
+Test [88/89] multiline input renders textarea in html ... OK
+Test [89/89] paint multiline editing through canvas ... OK
+All 89 tests passed.

@@ -1257,6 +1257,45 @@ test 'tracked layout rehashes ancestors in a deep tree' {
     testing.assert(second.children[0].w >= first.children[0].w)
 }
 
+test 'layout depth guard fails closed before stack exhaustion' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var max_depth = ui.layout_max_depth()
+    testing.assert(max_depth >= 16)
+
+    var safe = ui.text('safe leaf')
+    var level = 1
+    for level < max_depth {
+        safe = ui.column().with_children([safe])
+        level += 1
+    }
+    var safe_box = ui.layout(safe, 0, 0, 300)
+    testing.assert(!ui.layout_depth_exceeded())
+    testing.assert(safe_box.w > 0)
+    testing.assert(safe_box.children.len() > 0)
+
+    var deep = ui.text('deep leaf')
+    level = 1
+    for level <= max_depth {
+        deep = ui.column().with_children([deep])
+        level += 1
+    }
+    var deep_box = ui.layout(deep, 0, 0, 300)
+    testing.assert(ui.layout_depth_exceeded())
+    testing.assert(deep_box.w == 0)
+    testing.assert(deep_box.h == 0)
+    testing.assert(deep_box.children.len() == 0)
+
+    var viewport_box = ui.layout_viewport(deep, 0, 0, 300, 240)
+    testing.assert(ui.layout_depth_exceeded())
+    testing.assert(viewport_box.w == 0)
+    testing.assert(viewport_box.h == 0)
+
+    var reset_box = ui.layout(safe, 0, 0, 300)
+    testing.assert(!ui.layout_depth_exceeded())
+    testing.assert(reset_box.w > 0)
+}
+
 test 'scoped layout benchmark rehashes one leaf path instead of the full tree' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
