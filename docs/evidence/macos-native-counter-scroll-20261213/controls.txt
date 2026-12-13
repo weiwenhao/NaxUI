@@ -1,0 +1,37 @@
+state initial
+a11y initial
+scroll 240 300 -480
+state after-scroll
+scroll 240 300 480
+state after-scroll-back
+key down
+state after-key-down
+key end
+state after-key-end
+key pageup
+state after-key-pageup
+key pagedown
+state after-key-pagedown
+key home
+state after-key-home
+click 126 291
+state after-click
+a11y
+a11y-native after-click
+click 174 391
+state after-focus
+ime-mark にほん
+state after-ime-mark
+ime-select 1
+state after-ime-select
+ime-cancel
+state after-ime-cancel
+ime-mark にほん
+ime-commit 日本
+state after-ime-commit
+a11y after-ime-commit
+state after-keyboard
+a11y after-keyboard
+resize 620 420
+state after-resize
+close

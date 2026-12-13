@@ -185,7 +185,24 @@ if [[ "$RENDER_EXPECTED" == "metal" && "$INITIAL_METAL_FRAMES" -lt 1 ]]; then
 fi
 echo "PASS initial state $INITIAL_STATE"
 
-INITIAL_SHOT="$(shot initial regions)"
+control "a11y initial"
+wait_log "SMOKE a11y label=initial"
+INITIAL_A11Y_JSON="$(sed -n 's/^SMOKE a11y label=initial json=//p' "$LOG" | tail -n 1)"
+if [[ -z "$INITIAL_A11Y_JSON" ]]; then
+    fail "initial accessibility tree is empty"
+fi
+CLICK_BOUNDS="$(printf '%s' "$INITIAL_A11Y_JSON" |
+    "$PYTHON" "$ROOT/tests/smoke/macos_a11y_query.py" bounds button '+1')"
+INPUT_BOUNDS="$(printf '%s' "$INITIAL_A11Y_JSON" |
+    "$PYTHON" "$ROOT/tests/smoke/macos_a11y_query.py" bounds textbox '你的名字')"
+read -r CLICK_BX CLICK_BY CLICK_BW CLICK_BH <<<"$CLICK_BOUNDS"
+read -r INPUT_BX INPUT_BY INPUT_BW INPUT_BH <<<"$INPUT_BOUNDS"
+CLICK_X=$((CLICK_BX + CLICK_BW / 2))
+CLICK_Y=$((CLICK_BY + CLICK_BH / 2))
+INPUT_X=$((INPUT_BX + INPUT_BW / 2))
+INPUT_Y=$((INPUT_BY + INPUT_BH / 2))
+
+INITIAL_SHOT="$(shot initial)"
 INITIAL_SHOT_W="$(state_field width "$INITIAL_SHOT")"
 INITIAL_SHOT_H="$(state_field height "$INITIAL_SHOT")"
 INITIAL_SHOT_HASH="$(state_field hash "$INITIAL_SHOT")"
@@ -278,14 +295,6 @@ if [[ "$AFTER_KEY_HOME_HASH" != "$INITIAL_HASH" ]]; then
 fi
 echo "PASS home key restored top framebuffer=$AFTER_KEY_HOME_HASH"
 
-BLUE_LINE="$(grep '^blue=' "$OUTDIR/initial.stats.txt")"
-INPUT_LINE="$(grep '^input=' "$OUTDIR/initial.stats.txt")"
-IFS=, read -r BLUE_CX BLUE_CY _ _ _ _ _ <<<"${BLUE_LINE#blue=}"
-IFS=, read -r INPUT_CX INPUT_CY _ _ _ _ _ <<<"${INPUT_LINE#input=}"
-CLICK_X=$((BLUE_CX / SCALE))
-CLICK_Y=$(((BLUE_CY - CHROME_PX) / SCALE))
-INPUT_X=$((INPUT_CX / SCALE))
-INPUT_Y=$(((INPUT_CY - CHROME_PX) / SCALE))
 if ((CLICK_X < 0 || CLICK_X >= CONTENT_W ||
      CLICK_Y < 0 || CLICK_Y >= CONTENT_H ||
      INPUT_X < 0 || INPUT_X >= CONTENT_W ||
@@ -316,8 +325,8 @@ fi
 if ! grep -Fq "root-role=AXGroup" "$LOG"; then
     fail "native accessibility root is not an AXGroup"
 fi
-if ! grep -Fq "child0 role=AXStaticText" "$LOG"; then
-    fail "native accessibility tree is missing AXStaticText children"
+if ! grep -Eq 'child0 role=AX(StaticText|Heading)' "$LOG"; then
+    fail "native accessibility tree is missing heading/text children"
 fi
 AFTER_CLICK_SHOT="$(shot after-click)"
 AFTER_CLICK_SHOT_HASH="$(state_field hash "$AFTER_CLICK_SHOT")"

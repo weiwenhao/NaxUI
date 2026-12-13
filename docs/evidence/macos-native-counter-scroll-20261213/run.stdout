@@ -1,0 +1,27 @@
+== compile Cocoa window probe ==
+== launch real Cocoa window ==
+PASS render RENDER backend=metal first-frame=1 frames=1 drawable=960x1240 device=Apple M4 text=glyph-atlas+color-textures glyphs=13 quads=143 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=113
+PASS window id=55623 onscreen=1 window=55623 onscreen=1 pid=30290 layer=0 bounds=468,54,480,652 owner=native_counter_smoke title=NaxUI Native Counter
+PASS initial state SMOKE state label=initial window-id=0 content=480x620 pixels=960x1240 scale=2 framebuffer=33c63cbd90c8dd5d framehash=b213bef3905c51b9 colors=13 render=metal present-frames=1 metal-frames=1 reason=-
+PASS initial screenshot bytes=113229 width=960 height=1304 colors=218 hash=5a76104dc25274b87e6f1387730e8eda42414acc761b66c4d052a243a4864dce chrome=64px
+PASS scroll moved content framebuffer=eb67ea23b2af9161 shot=bytes=79190 width=960 height=1304 colors=180 hash=3946e4a353eb973427dc8103e1cdf0bf4896ca1eadeb354b2a99efd744dd6e2d
+PASS scroll restored top framebuffer=b213bef3905c51b9
+PASS down arrow moved content framebuffer=13edc0bb0e2a33bd
+PASS end key moved to bottom framebuffer=eb67ea23b2af9161
+PASS page up restored top framebuffer=b213bef3905c51b9
+PASS page down moved content framebuffer=eb67ea23b2af9161
+PASS home key restored top framebuffer=b213bef3905c51b9
+PASS click 12->13 framebuffer=1d86714414f95690 shot=bytes=115073 width=960 height=1304 colors=220 hash=4b4c2e367a1d239646fb58fe68fcd6fde7654512a0423a6fbf2ebc23b85a20fc
+PASS input focus framebuffer=cf6baa12d1dc4ad4
+PASS IME marked text にほん caret-utf16=3 caret-bytes=9 shot=bytes=116873 width=960 height=1304 colors=244 hash=61297a6c779f4b3dd47b038433101f68045fb1e7951424652b8406e7892a44a8
+PASS IME caret move caret-utf16=1 caret-bytes=3 framebuffer=c584944832b5cf1e
+PASS IME cancel restored framebuffer=cf6baa12d1dc4ad4
+PASS IME commit 日本 framebuffer=5a4a29e2b0a460ee shot=bytes=110126 width=960 height=1304 colors=225 hash=29030821829361e93dbc1f4d188114009802d72b7eb70a40a6c50f789007de45
+PASS keyboard system-events framebuffer=4416fddc0c01daa2 shot=bytes=112334 width=960 height=1304 colors=226 hash=3c0ee85c04f910826a57f5d23a44e05550d5f0ec6db54a909722dbba21d40d07
+PASS resize 480x620->620x420 pixels=1240x840 shot=bytes=78657 width=1240 height=904 colors=236 hash=3a0252b1dbc7c0e23d5e5ef58eaa0fc0a56acffcce6802c096ff79ba85ba826c
+PASS close event-loop exit=0 window-removed
+== launch forced CoreGraphics fallback ==
+PASS CoreGraphics fallback render=coregraphics reason=forced-by-env shot=bytes=115287 width=960 height=1304 colors=225 hash=08d4930d8e47848068be54abc12ebd50068b67176c50bfce244f47afcdaddfac
+SUMMARY PASS
+macos-smoke artifact-dir=/tmp/naxui-counter-evidence-20261213-162051
+macos-smoke screenshots: initial.png after-click.png after-ime-mark.png after-ime-commit.png after-keyboard.png resized.png fallback.png
