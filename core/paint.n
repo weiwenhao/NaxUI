@@ -37,7 +37,12 @@ pub type canvas_t = interface {
 // A 128-slot direct-mapped cache keeps the existing bounded overwrite policy
 // while giving multi-card roots enough room to retain common display lists.
 // Slots still evict on collision; there is no unbounded growth or LRU list.
+// The command budget bounds memory independently of slot count: each
+// paint_cmd_t is a fixed-size record plus references to text and deferred
+// fallback lists, so 32,768 retained commands keeps the command arrays in the
+// low-MiB range instead of allowing 128 large roots to retain millions.
 const PAINT_CACHE_CAPACITY = 128
+const PAINT_CACHE_COMMAND_BUDGET = 32768
 const PAINT_HASH_CACHE_CAPACITY = 128
 
 const PAINT_CMD_CLEAR = 1
@@ -65,6 +70,11 @@ pub type paint_cache_stats_t = struct {
     int commands_recorded
     int commands_replayed
     int animated_bypasses
+    int cached_commands
+    int command_budget
+    int evicted_commands
+    int rejected_lists
+    int rejected_commands
 }
 
 pub type paint_hash_cache_stats_t = struct {
@@ -150,6 +160,10 @@ type paint_cache_t = struct {
     int commands_recorded
     int commands_replayed
     int animated_bypasses
+    int cached_commands
+    int evicted_commands
+    int rejected_lists
+    int rejected_commands
 }
 
 type paint_hash_entry_t = struct {
@@ -514,6 +528,10 @@ fn paint_cache_new():ref<paint_cache_t> {
         ctx_b: 0,
         commands: vec<paint_cmd_t>.cap_of(0),
     }, PAINT_CACHE_CAPACITY)
+    cache.cached_commands = 0
+    cache.evicted_commands = 0
+    cache.rejected_lists = 0
+    cache.rejected_commands = 0
     return cache
 }
 
@@ -541,6 +559,11 @@ pub fn paint_cache_stats():paint_cache_stats_t {
             commands_recorded: 0,
             commands_replayed: 0,
             animated_bypasses: 0,
+            cached_commands: 0,
+            command_budget: PAINT_CACHE_COMMAND_BUDGET,
+            evicted_commands: 0,
+            rejected_lists: 0,
+            rejected_commands: 0,
         }
     }
     var cache = g_paint_cache as ref<paint_cache_t>
@@ -553,6 +576,11 @@ pub fn paint_cache_stats():paint_cache_stats_t {
         commands_recorded: cache.commands_recorded,
         commands_replayed: cache.commands_replayed,
         animated_bypasses: cache.animated_bypasses,
+        cached_commands: cache.cached_commands,
+        command_budget: PAINT_CACHE_COMMAND_BUDGET,
+        evicted_commands: cache.evicted_commands,
+        rejected_lists: cache.rejected_lists,
+        rejected_commands: cache.rejected_commands,
     }
 }
 
@@ -869,6 +897,18 @@ fn paint_cache_put(layout_hash_t tree, layout_hash_t box, layout_hash_t ctx,
     var cache = paint_cache_state()
     var slot = paint_cache_slot(tree, box, ctx)
     var entry = cache.entries[slot]
+    var old_commands = 0
+    if entry.valid {
+        old_commands = paint_retained_cmd_count(entry.commands)
+    }
+    var incoming_commands = paint_retained_cmd_count(commands)
+    var retained_after_eviction = cache.cached_commands - old_commands
+    if incoming_commands > PAINT_CACHE_COMMAND_BUDGET ||
+       retained_after_eviction + incoming_commands > PAINT_CACHE_COMMAND_BUDGET {
+        cache.rejected_lists += 1
+        cache.rejected_commands += incoming_commands
+        return
+    }
     if !entry.valid {
         cache.size += 1
     } else if entry.revision != g_layout_context_revision ||
@@ -876,6 +916,10 @@ fn paint_cache_put(layout_hash_t tree, layout_hash_t box, layout_hash_t ctx,
               entry.box_a != box.a || entry.box_b != box.b ||
               entry.ctx_a != ctx.a || entry.ctx_b != ctx.b {
         cache.evictions += 1
+    }
+    cache.cached_commands = retained_after_eviction + incoming_commands
+    if entry.valid {
+        cache.evicted_commands += old_commands
     }
     cache.entries[slot] = paint_cache_entry_t{
         valid: true,
@@ -888,6 +932,16 @@ fn paint_cache_put(layout_hash_t tree, layout_hash_t box, layout_hash_t ctx,
         ctx_b: ctx.b,
         commands: commands,
     }
+}
+
+fn paint_retained_cmd_count([paint_cmd_t] commands):int {
+    var total = commands.len()
+    for cmd in commands {
+        if cmd.fallback.len() > 0 {
+            total += paint_retained_cmd_count(cmd.fallback)
+        }
+    }
+    return total
 }
 
 fn paint_cmd_copy([paint_cmd_t] commands):[paint_cmd_t] {
