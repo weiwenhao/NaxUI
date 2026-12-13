@@ -29,6 +29,40 @@ public static class NaxUIWin32 {
         public RECT rcWork;
         public uint dwFlags;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KEYBDINPUT {
+        public ushort wVk;
+        public ushort wScan;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HARDWAREINPUT {
+        public uint uMsg;
+        public ushort wParamL;
+        public ushort wParamH;
+    }
+    [StructLayout(LayoutKind.Explicit)]
+    public struct INPUTUNION {
+        [FieldOffset(0)] public MOUSEINPUT mi;
+        [FieldOffset(0)] public KEYBDINPUT ki;
+        [FieldOffset(0)] public HARDWAREINPUT hi;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT {
+        public uint type;
+        public INPUTUNION u;
+    }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
     [DllImport("kernel32.dll")] public static extern bool ProcessIdToSessionId(uint processId, out uint sessionId);
@@ -56,6 +90,18 @@ public static class NaxUIWin32 {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool GetMonitorInfoW(IntPtr monitor, ref MONITORINFO info);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, IntPtr extra);
+    [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+    [DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
+    public static INPUT KeyboardInput(uint virtualKey, uint flags) {
+        INPUT item = new INPUT();
+        item.type = 1;
+        item.u.ki.wVk = (ushort)virtualKey;
+        item.u.ki.wScan = (ushort)MapVirtualKeyW(virtualKey, 0);
+        item.u.ki.dwFlags = flags;
+        item.u.ki.time = 0;
+        item.u.ki.dwExtraInfo = IntPtr.Zero;
+        return item;
+    }
 }
 "@
 }
@@ -298,17 +344,60 @@ function Assert-ForegroundWindow([IntPtr]$Hwnd, [string]$Label = 'application wi
     Fail-Assertion ("$Label is not the foreground window (foreground=0x{0:x}, target=0x{1:x})" -f $foreground.ToInt64(), $Hwnd.ToInt64())
 }
 
+function Test-ExtendedVirtualKey([int]$VirtualKey) {
+    switch ($VirtualKey) {
+        0x21 { return $true } # PageUp
+        0x22 { return $true } # PageDown
+        0x23 { return $true } # End
+        0x24 { return $true } # Home
+        0x25 { return $true } # Left
+        0x26 { return $true } # Up
+        0x27 { return $true } # Right
+        0x28 { return $true } # Down
+        0x2D { return $true } # Insert
+        0x2E { return $true } # Delete
+        0x5B { return $true } # Left Windows
+        0x5C { return $true } # Right Windows
+        0x5D { return $true } # Applications
+        default { return $false }
+    }
+}
+
+function Send-InputKey {
+    param(
+        [IntPtr]$Hwnd,
+        [int]$VirtualKey,
+        [switch]$KeyUp
+    )
+    $flags = [uint32]0
+    if ($KeyUp) {
+        $flags = $flags -bor [uint32]0x0002
+    }
+    if (Test-ExtendedVirtualKey $VirtualKey) {
+        $flags = $flags -bor [uint32]0x0001
+    }
+    $input = [NaxUIWin32]::KeyboardInput([uint32]$VirtualKey, $flags)
+    $inputs = [Array]::CreateInstance([type][NaxUIWin32+INPUT], 1)
+    $inputs[0] = $input
+    $size = [Runtime.InteropServices.Marshal]::SizeOf([type][NaxUIWin32+INPUT])
+    $sent = [NaxUIWin32]::SendInput(1, $inputs, $size)
+    if ($sent -ne 1) {
+        $lastError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        Fail-Assertion ("SendInput failed for VK 0x{0:x} (sent={1}, lastError={2})" -f $VirtualKey, $sent, $lastError)
+    }
+}
+
 function Send-VkDown {
     param(
         [IntPtr]$Hwnd,
         [int]$VirtualKey,
         [switch]$Repeat
     )
-    $downFlags = [int64]1
+    Send-InputKey -Hwnd $Hwnd -VirtualKey $VirtualKey
     if ($Repeat) {
-        $downFlags = $downFlags -bor [int64]0x40000000
+        Start-Sleep -Milliseconds 250
+        Send-InputKey -Hwnd $Hwnd -VirtualKey $VirtualKey
     }
-    [void][NaxUIWin32]::SendMessageW($Hwnd, 0x0100, [IntPtr]$VirtualKey, [IntPtr]$downFlags)
     Start-Sleep -Milliseconds 60
 }
 
@@ -317,7 +406,7 @@ function Send-VkUp {
         [IntPtr]$Hwnd,
         [int]$VirtualKey
     )
-    [void][NaxUIWin32]::SendMessageW($Hwnd, 0x0101, [IntPtr]$VirtualKey, [IntPtr][int64]0xC0000001)
+    Send-InputKey -Hwnd $Hwnd -VirtualKey $VirtualKey -KeyUp
     Start-Sleep -Milliseconds 120
 }
 

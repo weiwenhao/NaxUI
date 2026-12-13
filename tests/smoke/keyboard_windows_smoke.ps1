@@ -126,14 +126,18 @@ try {
 
     $count = Get-KeyboardEventCount
     Send-VkDown $script:hwnd 0x27 -Repeat
-    $line = Wait-KeyboardEvent 'last=1002 direction=down .*ctrl=0 .*meta=0 repeat=1' $count 15000
-    Assert-KeyboardEvent $line 2 1 '1002' 'down' '0' '0' '1'
-    Write-Host "PASS autorepeat down $line"
+    $line = Wait-KeyboardEvent 'last=1002 direction=down .*ctrl=0 .*meta=0 repeat=0' $count 15000
+    Assert-KeyboardEvent $line 2 1 '1002' 'down' '0' '0' '0'
+    Write-Host "PASS autorepeat first down $line"
+
+    $line = Wait-KeyboardEvent 'last=1002 direction=down .*ctrl=0 .*meta=0 repeat=1' ($count + 1) 15000
+    Assert-KeyboardEvent $line 3 1 '1002' 'down' '0' '0' '1'
+    Write-Host "PASS autorepeat repeated down $line"
 
     $count = Get-KeyboardEventCount
     Send-VkUp $script:hwnd 0x27
     $line = Wait-KeyboardEvent 'last=1002 direction=up .*ctrl=0 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 2 2 '1002' 'up' '0' '0' '0'
+    Assert-KeyboardEvent $line 3 2 '1002' 'up' '0' '0' '0'
     Write-Host "PASS autorepeat up $line"
 
     $count = Get-KeyboardEventCount
