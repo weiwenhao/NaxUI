@@ -1,0 +1,44 @@
+﻿**********************
+Windows PowerShell 脚本开始
+开始时间: 20261213153848
+用户名  : YD\Administrator 
+计算机	  : YD (Microsoft Windows NT 6.1.7601 Service Pack 1) 
+**********************
+PASS multi-window side-by-side A=40,60 B=516,60
+PASS initial window A shot=C:\Users\Administrator\outall2\multiwindow\initial-a.png size=420x520 colors=118 hash=6b2208fcbf5d71278bb90c4c57e99369bc4fa9f7312d90107fb4fe4ad1f737f2
+PASS initial window B shot=C:\Users\Administrator\outall2\multiwindow\initial-b.png size=420x520 colors=114 hash=3f24de8912cb2b5daed55b429c7dfc59f74ca40fdd701621b7dde312f30ba429
+SKIP UIA text 'A counter: 0': Windows 7 build 7601 exposes no UIA text nodes
+SKIP UIA text 'B counter: 10': Windows 7 build 7601 exposes no UIA text nodes
+PASS clicked 'A increment' at 161,395 (client-space Windows 7 fallback)
+SKIP UIA text 'A counter: 1': Windows 7 build 7601 exposes no UIA text nodes
+SKIP UIA text 'B counter: 10': Windows 7 build 7601 exposes no UIA text nodes
+PASS window B after A click shot=C:\Users\Administrator\outall2\multiwindow\after-a-click-b.png size=420x520 colors=114 hash=3f24de8912cb2b5daed55b429c7dfc59f74ca40fdd701621b7dde312f30ba429
+PASS window A after A click shot=C:\Users\Administrator\outall2\multiwindow\after-a-click-a.png size=420x520 colors=118 hash=c1f3fee5a1a08a99a8c256c4f9afbacf6637d2048ca5c657c0afd0dd116c523b
+PASS A counter=1 with B unchanged at 10
+PASS clicked 'B increment' at 637,395 (client-space Windows 7 fallback)
+SKIP UIA text 'A counter: 1': Windows 7 build 7601 exposes no UIA text nodes
+SKIP UIA text 'B counter: 11': Windows 7 build 7601 exposes no UIA text nodes
+PASS window B after B click shot=C:\Users\Administrator\outall2\multiwindow\after-b-click-b.png size=420x520 colors=114 hash=3f24de8912cb2b5daed55b429c7dfc59f74ca40fdd701621b7dde312f30ba429
+PASS B counter=11 with A unchanged at 1
+PASS window B after closing A shot=C:\Users\Administrator\outall2\multiwindow\after-close-a-b.png size=420x520 colors=114 hash=ada1825f6fceed857a86afee8612db039da54767035fa48af7c68183a1dd2ae2
+SKIP UIA text 'B counter: 11': Windows 7 build 7601 exposes no UIA text nodes
+PASS closing A kept B alive and responsive
+PASS multi-window close elapsed_ms=228
+PASS multi-window process exited 0 after last close
+PASS monitor probe window shot=C:\Users\Administrator\outall2\monitor\monitor.png size=480x320 colors=67 hash=92a8ea28c8e1608422bb8796f8a2ad22d74bb5fc953467c5b3d1dfefe01edf18
+PASS monitor/DPI count=1 primary=0 window-monitor=0 window-scale=1000
+PASS monitor probe exited 0 elapsed_ms=163
+PASS transform initial shot=C:\Users\Administrator\outall2\transform\initial.png size=640x560 colors=25 hash=e8c0796d5aeaf4cb8532be4cfc6c0b90fe4d3a4e9f7bfef029cd7f3bafe61343
+PASS transformed purple region pixels=4979 physical-centroid=505,389 scale=1
+PASS original-only miss point rgb=20,24,32
+PASS transform first hit shot=C:\Users\Administrator\outall2\transform\hit-1.png size=640x560 colors=26 hash=76ebdfe704408acc71db1395de11c48c7d21a39ca0bd56c09595f042fc912e47
+PASS transformed button first click=1
+PASS transform original-only miss shot=C:\Users\Administrator\outall2\transform\miss.png size=640x560 colors=25 hash=f2f98ce1dfd791e174348075edd8dd7b35193772c8dd67a6eb08c9c8f405791a
+PASS original-only click did not increment
+PASS transform second hit shot=C:\Users\Administrator\outall2\transform\hit-2.png size=640x560 colors=26 hash=6a4e4a34a627d1cdf281b72ef4c291e3746e666058e256bd16c5983d94f06675
+PASS transformed button second click=2
+PASS transform probe exited 0 elapsed_ms=274
+**********************
+Windows PowerShell 脚本结束
+结束时间: 20261213154024
+**********************

@@ -1,0 +1,2 @@
+multiwindow-probe window=A action=increment count=1
+multiwindow-probe window=B action=increment count=11

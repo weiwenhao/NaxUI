@@ -8,6 +8,10 @@ fn background():ui.color_t {
     return ui.rgb(20, 24, 32)
 }
 
+fn button_color(int clicks):ui.color_t {
+    return ui.rgb((192 - clicks * 8) as u8, 64, 224)
+}
+
 fn make_view(ref<ui.signal_t<int>> clicks):fn():ui.node_t {
     return fn():ui.node_t {
         return ui.column().w(600).h(480).bg(background()).with_children([
@@ -53,7 +57,7 @@ fn make_view(ref<ui.signal_t<int>> clicks):fn():ui.node_t {
                 .w(180)
                 .h(48)
                 .translate(40, 20)
-                .bg(ui.rgb(192, 64, 224))
+                .bg(button_color(clicks.get()))
                 .fg(ui.white())
                 .label('transform-button')
                 .on_click(fn() {

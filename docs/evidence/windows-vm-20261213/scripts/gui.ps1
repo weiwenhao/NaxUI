@@ -351,6 +351,18 @@ function Wait-ProcessExit([System.Diagnostics.Process]$Process, [int]$TimeoutMs)
     return $Process.HasExited
 }
 
+function Get-ProcessExitCode([System.Diagnostics.Process]$Process) {
+    if (-not $Process) {
+        return $null
+    }
+    try {
+        $Process.WaitForExit()
+        return [int]$Process.ExitCode
+    } catch {
+        return $null
+    }
+}
+
 function Test-CompletePng([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) {
         return $false

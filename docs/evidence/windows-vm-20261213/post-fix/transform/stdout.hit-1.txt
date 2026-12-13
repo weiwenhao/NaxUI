@@ -1,0 +1,2 @@
+[NaxUI] transform-probe ready
+[NaxUI] transform-probe click=1

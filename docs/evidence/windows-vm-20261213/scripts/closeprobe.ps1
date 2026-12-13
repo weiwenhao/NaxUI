@@ -52,9 +52,10 @@ while ($watch.ElapsedMilliseconds -lt $WaitMs -and -not $process.HasExited) {
 }
 $watch.Stop()
 if ($process.HasExited) {
+    $exitCode = Get-ProcessExitCode $process
     Write-Host ("RESULT close title='{0}' exited=1 elapsed_ms={1} exit_code={2}" -f `
-        $Title, $watch.ElapsedMilliseconds, $process.ExitCode)
-    if ($process.ExitCode -ne 0) {
+        $Title, $watch.ElapsedMilliseconds, $exitCode)
+    if ($null -eq $exitCode -or $exitCode -ne 0) {
         exit 2
     }
     exit 0

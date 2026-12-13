@@ -360,17 +360,24 @@ try {
     Save-StageLogs $MultiwindowDir 'after-close-a' $mwStdout $mwStderr
     Write-Host 'PASS closing A kept B alive and responsive'
 
+    $mwFailuresBefore = $script:softFailures
+    $mwCloseWatch = New-Object System.Diagnostics.Stopwatch
+    $mwCloseWatch.Start()
     Send-WmClose $script:mwB
     if (-not (Wait-ProcessExit $mw 10000)) {
         Write-Host 'FAIL closing the last multi-window did not exit the process'
         $script:softFailures += 1
         try { $mw.Kill() } catch {}
-    } elseif ($mw.ExitCode -ne 0) {
-        Write-Host "FAIL multi-window process exited $($mw.ExitCode)"
+    } elseif ((Get-ProcessExitCode $mw) -ne 0) {
+        Write-Host "FAIL multi-window process exited $(Get-ProcessExitCode $mw)"
         $script:softFailures += 1
+    } else {
+        $mwCloseWatch.Stop()
+        Write-Host ("PASS multi-window close elapsed_ms={0}" -f `
+            $mwCloseWatch.ElapsedMilliseconds)
     }
     Save-StageLogs $MultiwindowDir 'final' $mwStdout $mwStderr
-    if ($script:softFailures -eq 0) {
+    if ($script:softFailures -eq $mwFailuresBefore) {
         Write-Host 'PASS multi-window process exited 0 after last close'
     }
     }
@@ -483,18 +490,22 @@ try {
     Save-StageLogs $MonitorDir 'final' $monStdout $monStderr
     Write-Host "PASS monitor/DPI count=$monitorCount primary=$primaryIndex window-monitor=$windowMonitor window-scale=$windowScale"
 
+    $monitorCloseWatch = New-Object System.Diagnostics.Stopwatch
+    $monitorCloseWatch.Start()
     Send-WmClose ([IntPtr]$monitorWindow.Handle)
     $monitorFailuresBefore = $script:softFailures
     if (-not (Wait-ProcessExit $monitorProcess 10000)) {
         Write-Host 'FAIL WM_CLOSE did not exit the monitor probe'
         $script:softFailures += 1
         try { $monitorProcess.Kill() } catch {}
-    } elseif ($monitorProcess.ExitCode -ne 0) {
-        Write-Host "FAIL monitor probe exited $($monitorProcess.ExitCode)"
+    } elseif ((Get-ProcessExitCode $monitorProcess) -ne 0) {
+        Write-Host "FAIL monitor probe exited $(Get-ProcessExitCode $monitorProcess)"
         $script:softFailures += 1
     }
     if ($script:softFailures -eq $monitorFailuresBefore) {
-        Write-Host 'PASS monitor probe exited 0'
+        $monitorCloseWatch.Stop()
+        Write-Host ("PASS monitor probe exited 0 elapsed_ms={0}" -f `
+            $monitorCloseWatch.ElapsedMilliseconds)
     }
 
     # ---------------------------------------------------------------
@@ -576,19 +587,23 @@ try {
     Save-StageLogs $TransformDir 'hit-2' $trStdout $trStderr
     Write-Host 'PASS transformed button second click=2'
 
+    $transformCloseWatch = New-Object System.Diagnostics.Stopwatch
+    $transformCloseWatch.Start()
     Send-WmClose $script:transformHwnd
     $transformFailuresBefore = $script:softFailures
     if (-not (Wait-ProcessExit $transform 10000)) {
         Write-Host 'FAIL WM_CLOSE did not exit the transform probe'
         $script:softFailures += 1
         try { $transform.Kill() } catch {}
-    } elseif ($transform.ExitCode -ne 0) {
-        Write-Host "FAIL transform probe exited $($transform.ExitCode)"
+    } elseif ((Get-ProcessExitCode $transform) -ne 0) {
+        Write-Host "FAIL transform probe exited $(Get-ProcessExitCode $transform)"
         $script:softFailures += 1
     }
     Save-StageLogs $TransformDir 'final' $trStdout $trStderr
     if ($script:softFailures -eq $transformFailuresBefore) {
-        Write-Host 'PASS transform probe exited 0'
+        $transformCloseWatch.Stop()
+        Write-Host ("PASS transform probe exited 0 elapsed_ms={0}" -f `
+            $transformCloseWatch.ElapsedMilliseconds)
     }
 } catch {
     $failure = $_.Exception.Message

@@ -253,14 +253,19 @@ try {
     Assert-Shot 'restore-minimized.png' 'restored from minimized' | Out-Null
     Write-Host "PASS restore from minimized probe=$line"
 
+    $closeWatch = New-Object System.Diagnostics.Stopwatch
+    $closeWatch.Start()
     Send-WmClose $script:hwnd
     if (-not (Wait-ProcessExit $process 10000)) {
         Fail-Assertion 'WM_CLOSE did not exit the window state probe'
     }
-    if ($process.ExitCode -ne 0) {
-        Fail-Assertion "window state probe exited $($process.ExitCode)"
+    $closeWatch.Stop()
+    $exitCode = Get-ProcessExitCode $process
+    if ($null -eq $exitCode -or $exitCode -ne 0) {
+        Fail-Assertion "window state probe exited $exitCode"
     }
-    Write-Host 'PASS WM_CLOSE exited 0'
+    Write-Host ("PASS WM_CLOSE exited 0 elapsed_ms={0}" -f `
+        $closeWatch.ElapsedMilliseconds)
 } catch {
     $failure = $_.Exception.Message
 } finally {
