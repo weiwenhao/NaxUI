@@ -63,6 +63,12 @@ xdotool key Tab
 sleep 0.3
 xdotool key Return
 sleep 0.8
+xdotool key Page_Down
+sleep 0.4
+xdotool windowsize "$WINDOW" 560 680
+sleep 0.6
+xdotool key Page_Down
+sleep 0.4
 
 "$TMPDIR_SMOKE/x11_ctl" close "$TITLE"
 wait "$APP_PID"
