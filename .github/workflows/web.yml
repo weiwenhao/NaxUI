@@ -33,6 +33,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch fonts-noto-cjk \
