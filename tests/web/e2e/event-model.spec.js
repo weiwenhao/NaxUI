@@ -311,3 +311,97 @@ test("pointerup falls back to press A when released over B", async ({
   expect(up.get("shift")).toBe("0");
   expect(up.get("ctrl")).toBe("1");
 });
+
+test("pointermove is captured until pointerup even over another target", async ({
+  page,
+}) => {
+  await openFixture(page);
+  const posts = eventPosts(page);
+  const pressTarget = page.getByRole("button", {
+    name: "Pointer capture target",
+  });
+  const releaseTarget = page.getByRole("button", {
+    name: "Pointer release only",
+  });
+  const pointerState = page.locator('[data-key="pointer-state"]');
+  const moveState = page.locator('[data-key="pointer-move-state"]');
+  const releaseState = page.locator('[data-key="pointer-up-only-state"]');
+  const pressPath = await pressTarget.getAttribute("data-path");
+  const releasePath = await releaseTarget.getAttribute("data-path");
+  const pressBox = await pressTarget.boundingBox();
+  const releaseBox = await releaseTarget.boundingBox();
+
+  expect(pressPath).toMatch(/^0\./);
+  expect(releasePath).toMatch(/^0\./);
+  expect(releasePath).not.toBe(pressPath);
+  expect(pressBox).not.toBeNull();
+  expect(releaseBox).not.toBeNull();
+  await expect(pressTarget).toHaveAttribute("data-pointer-move", "1");
+  await expect(releaseTarget).not.toHaveAttribute("data-pointer-move");
+  await expect(releaseTarget).not.toHaveAttribute("data-hover-target");
+
+  const pressX = Math.round(pressBox.x + pressBox.width / 2);
+  const pressY = Math.round(pressBox.y + pressBox.height / 2);
+  const releaseX = Math.round(releaseBox.x + releaseBox.width / 2);
+  const releaseY = Math.round(releaseBox.y + releaseBox.height / 2);
+
+  await page.mouse.move(pressX, pressY);
+  await expect(moveState).toContainText(
+    `pointer-move n=1 x=${pressX} y=${pressY}`,
+  );
+  await page.mouse.down();
+  await expect(pointerState).toContainText(
+    "pointer D=1 U=0 X=0 last=down b=0 mods=0000",
+  );
+  posts.length = 0;
+
+  await page.mouse.move(releaseX, releaseY);
+  await expect(moveState).toContainText(
+    `pointer-move n=2 x=${releaseX} y=${releaseY}`,
+  );
+  await expect.poll(() => posts.filter(
+    (body) => eventName(body) === "pointermove",
+  ).length).toBe(1);
+
+  const capturedMove = posts.find((body) => eventName(body) === "pointermove");
+  const captured = new URLSearchParams(capturedMove);
+  expect(captured.get("path")).toBe(pressPath);
+  expect(captured.get("path")).not.toBe(releasePath);
+  expect(captured.get("paths")).toBeNull();
+  expect(captured.get("x")).toBe(String(releaseX));
+  expect(captured.get("y")).toBe(String(releaseY));
+
+  await page.mouse.up();
+  await expect(pointerState).toContainText(
+    `pointer D=1 U=1 X=0 last=up b=0 mods=0000 x=${releaseX} y=${releaseY}`,
+  );
+  await expect(releaseState).toContainText("pointer release-only=0");
+  await expect.poll(() => posts.filter(
+    (body) => eventName(body) === "pointerup",
+  ).length).toBe(1);
+
+  const up = new URLSearchParams(
+    posts.find((body) => eventName(body) === "pointerup"),
+  );
+  expect(up.get("path")).toBe(pressPath);
+  expect(up.get("path")).not.toBe(releasePath);
+  expect(up.get("x")).toBe(String(releaseX));
+  expect(up.get("y")).toBe(String(releaseY));
+
+  posts.length = 0;
+  await page.mouse.move(pressX, pressY);
+  await expect(moveState).toContainText(
+    `pointer-move n=3 x=${pressX} y=${pressY}`,
+  );
+  await expect.poll(() => posts.filter(
+    (body) => eventName(body) === "pointermove",
+  ).length).toBe(1);
+
+  const hoverMove = new URLSearchParams(
+    posts.find((body) => eventName(body) === "pointermove"),
+  );
+  expect(hoverMove.get("path")).toBe(pressPath);
+  expect(hoverMove.get("paths")).toBe(pressPath);
+  expect(hoverMove.get("x")).toBe(String(pressX));
+  expect(hoverMove.get("y")).toBe(String(pressY));
+});
