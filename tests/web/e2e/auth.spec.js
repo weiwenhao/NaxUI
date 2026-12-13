@@ -47,6 +47,7 @@ async function openSession(target = server) {
     csrf: csrfFrom(html),
     html,
     setCookie: response.headers.get("set-cookie") || "",
+    headers: response.headers,
   };
 }
 
@@ -68,6 +69,7 @@ async function postForm(target, pathname, cookie, fields, options = {}) {
     setCookie: response.headers.get("set-cookie") || "",
     cookie: cookieFrom(response),
     location: response.headers.get("location") || "",
+    headers: response.headers,
   };
 }
 
@@ -107,7 +109,28 @@ async function pageFor(target, cookie) {
   const response = await fetch(target.url, {
     headers: { Cookie: `naxui_session=${cookie}` },
   });
-  return { status: response.status, html: await response.text() };
+  return {
+    status: response.status,
+    html: await response.text(),
+    headers: response.headers,
+  };
+}
+
+function expectCspNonces(result, label) {
+  const csp = result.headers.get("content-security-policy") || "";
+  expect(csp, label).toContain("script-src-attr 'none'");
+  expect(csp, label).not.toMatch(/(?:^|; )script-src [^;]*'unsafe-inline'/);
+  expect(csp, label).not.toMatch(/(?:^|; )style-src [^;]*'unsafe-inline'/);
+  const scriptNonce = csp.match(
+    /(?:^|; )script-src [^;]*'nonce-([0-9a-f]{64})'/,
+  )?.[1];
+  const styleNonce = csp.match(
+    /(?:^|; )style-src [^;]*'nonce-([0-9a-f]{64})'/,
+  )?.[1];
+  expect(scriptNonce, label).toMatch(/^[0-9a-f]{64}$/);
+  expect(styleNonce, label).toMatch(/^[0-9a-f]{64}$/);
+  expect(result.html, label).toContain(`<script nonce="${scriptNonce}">`);
+  expect(result.html, label).toContain(`<style nonce="${styleNonce}">`);
 }
 
 test.beforeAll(async () => {
@@ -128,6 +151,7 @@ test("unauthenticated state changes are rejected", async () => {
   expect(anonymous.cookie).toMatch(/^[0-9a-f]{64}$/);
   expect(anonymous.csrf).toMatch(/^[0-9a-f]{64}$/);
   expect(anonymous.html).toContain("<h1 id=\"nax-login-title\">Sign in</h1>");
+  expectCspNonces(anonymous, "anonymous login page");
 
   const withoutSession = await event(server, "", null);
   expect(withoutSession.status).toBe(401);
@@ -153,6 +177,10 @@ test("login, authenticated CSRF, origin checks, logout, and fixation", async () 
   });
   expect(wrongPassword.status).toBe(401);
   expect(wrongPassword.body).toContain("Invalid username or password");
+  expectCspNonces(
+    { html: wrongPassword.body, headers: wrongPassword.headers },
+    "invalid login page",
+  );
 
   const missingLoginCsrf = await login(server, beforeLogin, { csrf: null });
   expect(missingLoginCsrf.status).toBe(403);
@@ -179,6 +207,7 @@ test("login, authenticated CSRF, origin checks, logout, and fixation", async () 
   expect(authenticatedPage.status).toBe(200);
   expect(authenticatedPage.html).toContain("Signed in as <strong>alice</strong>");
   expect(authenticatedPage.html).toContain("count 0");
+  expectCspNonces(authenticatedPage, "authenticated page");
   const csrf = csrfFrom(authenticatedPage.html);
   expect(csrf).toMatch(/^[0-9a-f]{64}$/);
   expect(csrf).not.toBe(beforeLogin.csrf);
