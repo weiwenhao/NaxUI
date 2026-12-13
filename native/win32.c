@@ -3985,12 +3985,9 @@ static HRESULT STDMETHODCALLTYPE acc_navigate(
 
 static HRESULT STDMETHODCALLTYPE acc_hitTest(
         IAccessible *This, LONG x, LONG y, VARIANT *child) {
-    POINT point;
     RECT rect;
     (void) This;
     if (!child) return E_POINTER;
-    point.x = x;
-    point.y = y;
     if (g_hwnd && GetWindowRect(g_hwnd, &rect) &&
         x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) {
         child->vt = VT_I4;

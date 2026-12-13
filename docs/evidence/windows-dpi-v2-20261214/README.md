@@ -94,3 +94,8 @@ changes and do not validate:
 The host DPI smoke is pure integer math. The linked probe proves ABI and PE
 linkage only, not interactive behavior. The Windows CI workflow is the next
 place these files are actually executed.
+
+A fresh rebase recheck also compiled `native/win32.c` with MinGW GCC under
+`-Wall -Wextra -Werror` and ran the DPI math smoke under Wine. That caught and
+removed one unused `POINT` left in `acc_hitTest`; the recheck is recorded in
+`mingw-strict-recheck.log` (`rc=0`, `win_dpi_smoke: all DPI math checks passed`).

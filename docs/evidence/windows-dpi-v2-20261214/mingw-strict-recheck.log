@@ -1,0 +1,7 @@
+command: x86_64-w64-mingw32-gcc -std=c11 -Wall -Wextra -Werror -c native/win32.c -o /work/win32-dpi-strict.obj
+result: rc=0
+
+command: x86_64-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror tests/smoke/win_dpi_smoke.c -o /work/win_dpi_smoke.exe
+command: WINEPREFIX=/tmp/wine64 /usr/lib/wine/wine64 /work/win_dpi_smoke.exe
+result: rc=0
+stdout: win_dpi_smoke: all DPI math checks passed
