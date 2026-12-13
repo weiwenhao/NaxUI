@@ -243,11 +243,11 @@ function Get-AppWindows {
         }
         $title = New-Object System.Text.StringBuilder 512
         [void][NaxUIWin32]::GetWindowTextW($hwnd, $title, 512)
-        [void]$script:NaxUIEnumList.Add([pscustomobject]@{
+        [void]$script:NaxUIEnumList.Add((New-Object PSObject -Property @{
             Handle = $hwnd
             Title = $title.ToString()
             Visible = [NaxUIWin32]::IsWindowVisible($hwnd)
-        })
+        }))
         return $true
     }
     [void][NaxUIWin32]::EnumWindows($callback, [IntPtr]::Zero)
