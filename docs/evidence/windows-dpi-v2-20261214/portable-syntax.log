@@ -1,0 +1,4 @@
+date=2026-12-13T18:06:58Z
+base=eafb1452aaf9dbf52e451f13da306efae4350e76
+command=cc -std=c11 -Wall -Wextra -Werror -fsyntax-only native/portable.c
+PORTABLE_SYNTAX_RC=0

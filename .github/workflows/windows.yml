@@ -168,6 +168,17 @@ jobs:
             -Wall -Wextra -Werror native/win32.c -o build-win/win32-strict.obj
           if ($LASTEXITCODE -ne 0) { throw 'strict native/win32.c compile failed' }
           Write-Host 'native/win32.c strict cross-compile passed'
+      - name: Win32 DPI math smoke
+        shell: pwsh
+        run: |
+          $zig = (Get-Command zig -ErrorAction Stop).Source
+          New-Item -ItemType Directory -Force -Path build-win | Out-Null
+          & $zig cc -target x86_64-windows-gnu -std=c11 -O2 `
+            -Wall -Wextra -Werror tests/smoke/win_dpi_smoke.c `
+            -o build-win/win_dpi_smoke.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Win32 DPI math smoke build failed' }
+          & .\build-win\win_dpi_smoke.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Win32 DPI math smoke failed' }
       - name: Win32 transform math smoke
         shell: pwsh
         run: |
