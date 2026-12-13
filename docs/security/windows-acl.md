@@ -1,63 +1,76 @@
-# Windows ACL Baseline for Web Auth Data
+# Windows Private DACL for Web Auth Data
 
-Status: P0-7 gap record. The POSIX path is implemented; the Windows-specific
-ACL path is not yet implemented or validated on a real Windows host.
+Status: P0-7 implemented. The Windows path is backed by a real NTFS CI test
+that verifies the directory/file DACLs, inherited-ACE replacement, temporary
+file cleanup, and denial for a second standard local user.
 
-## Current behavior
+## Contract
 
-`web/web.n` calls `ensure_private_dir()` and `write_private_file()` for
-`users.tsv` and `sessions.tsv`:
-
-- `ensure_private_dir()` creates the directory with `0o700`, then calls
-  `syscall.chmod(path, 0o700)`.
-- `write_private_file()` writes to a randomized `.tmp-*` file with
-  `O_CREAT | O_TRUNC` and `0o600`, fsyncs, closes, calls `chmod(..., 0o600)`,
-  and then atomically replaces the destination.
-
-On Linux this is the intended protection. On Windows the same calls may be
-translated by the Nax runtime or ignored; the repository has no
-`SECURITY_DESCRIPTOR`/`SetSecurityInfo` implementation and no Windows test
-that verifies the resulting DACL. Therefore a Windows deployment must not
-claim that the session/user files are private on the basis of `chmod`.
-
-## Required Windows contract
-
-The auth data directory and both files must grant access only to:
+`web/web.n` persists the authenticated Web store in `users.tsv` and
+`sessions.tsv`. The data directory and both files must grant access only to:
 
 - the account running the NaxUI process;
-- `SYSTEM` / `LOCAL SERVICE` only if an installer or service host explicitly
-  needs it;
-- administrators only for maintenance, not general users.
+- `LOCAL SYSTEM` (`S-1-5-18`);
+- `BUILTIN\Administrators` (`S-1-5-32-544`) for maintenance.
 
-Inherited ACEs from the parent directory must not re-grant `Users` or
-`Everyone`. A temporary file must receive the restrictive DACL before it is
-renamed over the destination.
+No inherited `Users`, `Everyone`, or `Authenticated Users` ACE may re-grant
+access. The DACL is protected from the parent directory, and a temporary file
+receives the restrictive DACL before any bytes are written.
 
-## Suggested implementation
+## Implementation
 
-1. Add a narrow native helper, e.g. `native/win32_secure_file.c` with:
-   - `naxui_win32_secure_dir(const char *path)`
-   - `naxui_win32_secure_file(const char *path)`
-2. Build a DACL with the current process token's user SID
-   (`GetTokenInformation(TokenUser)`) plus `SYSTEM`/administrators as needed.
-3. Apply it with `SetNamedSecurityInfoW(..., SE_FILE_OBJECT,
+The POSIX variant is `web/secure_private.n`; it keeps the existing
+`0700` directory, `0600` temporary/destination files, `fsync`, and atomic
+rename behavior.
+
+The Windows variant is `web/secure_private.windows_amd64.n` plus
+`web/win32_secure.c`:
+
+1. `naxui_secure_private_dir` creates a missing directory with
+   `CreateDirectoryW` and a `SECURITY_ATTRIBUTES` containing a protected DACL,
+   then applies the same DACL with `SetNamedSecurityInfoW(...,
    DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, ...)`.
-4. Call the helper from the Windows implementation of `ensure_private_dir` /
-   `write_private_file` and fail closed if the ACL cannot be applied.
-5. Add a Windows CI test that attempts to read the files as a different
-   non-admin user and asserts access denied, plus a check that the DACL has no
-   inherited `Users`/`Everyone` ACE.
+   Existing directories receive the same replacement, so an earlier
+   permissive or inherited ACE is removed. A non-directory or reparse point is
+   rejected.
+2. `naxui_write_private_file` creates a randomized `.tmp-*` file in the same
+   directory with `CreateFileW(..., CREATE_NEW, &security_attributes, ...)`.
+   The file therefore has the protected DACL at creation, before
+   `WriteFile` writes the user/session data.
+3. The helper flushes the file, closes it, rechecks the temporary DACL,
+   replaces the destination with `MoveFileExW(MOVEFILE_REPLACE_EXISTING |
+   MOVEFILE_WRITE_THROUGH)`, reapplies the DACL to the destination, and
+   verifies that all ACEs are non-inherited allow ACEs for the three allowed
+   SIDs. Any failure is returned to Nax, which fails the auth startup/write
+   closed; a failed pre-rename path deletes the temporary file.
 
-Until that exists, the Web auth mode should be treated as POSIX-only for
-privacy guarantees, and a Windows deployment should place the data directory
-under an ACL-protected service account directory managed by the installer.
+The DACL is built from the process token's user SID plus well-known
+`LOCAL SYSTEM` and `BUILTIN\Administrators` SIDs. `LOCAL SERVICE` is not
+granted implicitly; a service host that needs it must change the deployment
+ACL explicitly and re-run the test contract.
 
-## Acceptance criteria
+## Evidence
 
-- A Windows host test creates `users.tsv` and `sessions.tsv`, dumps the DACL
-  (`icacls` or Win32 API), and shows only the process user + SYSTEM/admin.
-- A second standard user cannot read either file.
-- The temporary file has the restrictive DACL before replacement; a crash
-  between write and rename cannot leave a permissive file behind.
-- The same test passes after the directory already exists with inherited
-  permissive ACEs (the implementation must replace, not merely create).
+`tests/smoke/web_auth_acl_windows.ps1` runs on the Windows CI NTFS runner and:
+
+- starts the real `web_auth.exe` with a temporary data directory;
+- pre-creates the directory with an inherited `Users` ACE and verifies the
+  server replaces it with a protected DACL;
+- rewrites an existing empty `users.tsv` and `sessions.tsv` after granting
+  them permissive `Users` ACEs, then verifies the rewrite removes those ACEs;
+- dumps `icacls` output and checks every allow ACE is the process user,
+  `LOCAL SYSTEM`, or `BUILTIN\Administrators` with no inherited ACE;
+- asserts no `.tmp-*` file remains;
+- creates a second standard local user and runs a read probe; the probe must
+  read a control file but receive access denied for both private files.
+
+The workflow step is `Web auth private DACL smoke` in
+`.github/workflows/windows.yml`; raw `icacls` dumps, server stdout/stderr, and
+the probe result are uploaded with the Windows Web evidence artifact.
+
+## Boundary
+
+This is real Windows NTFS runtime evidence, not a GUI smoke. It does not
+exercise an installer-managed service account, a domain-joined ACL model, or
+NTFS encryption. The Web store remains single-process: there is no
+cross-process file lock or distributed session coordination.

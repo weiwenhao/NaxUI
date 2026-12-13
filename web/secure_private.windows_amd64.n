@@ -1,0 +1,39 @@
+mod web
+
+import fs
+import io
+import libc
+import syscall
+
+#linkid naxui_secure_private_dir
+fn naxui_secure_private_dir(libc.cstr path):int
+
+#linkid naxui_write_private_file
+fn naxui_write_private_file(libc.cstr path, libc.cstr content, int length):int
+
+fn ensure_private_dir(string path):void! {
+    if naxui_secure_private_dir(path.to_cstr()) != 0 {
+        throw io.OTHER
+    }
+}
+
+fn file_content_or_empty(string path):string! {
+    var exists = true
+    var st = syscall.stat(path) catch err {
+        exists = false
+        syscall.stat_t{}
+    }
+    if !exists || !syscall.stat_is_reg(st.mode) {
+        return ''
+    }
+    var file = fs.open(path, syscall.O_RDONLY, 0)
+    var content = file.content()
+    file.close()
+    return content
+}
+
+fn write_private_file(string path, string content):void! {
+    if naxui_write_private_file(path.to_cstr(), content.to_cstr(), content.len()) != 0 {
+        throw io.OTHER
+    }
+}

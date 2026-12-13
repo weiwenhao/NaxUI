@@ -70,6 +70,7 @@ jobs:
             'tests/smoke/desktop_windows_smoke.ps1',
             'tests/smoke/transform_windows_parity.ps1',
             'tests/smoke/transform_windows_smoke.ps1',
+            'tests/smoke/web_auth_acl_windows.ps1',
             'scripts/build-native.ps1'
           )
           foreach ($file in $files) {
@@ -437,6 +438,24 @@ jobs:
       - name: Web HTTP smoke (Windows)
         shell: pwsh
         run: ./tests/smoke/web_smoke.ps1
+      - name: Strict Web private-file ACL compile
+        shell: pwsh
+        run: |
+          $zig = (Get-Command zig -ErrorAction Stop).Source
+          New-Item -ItemType Directory -Force -Path build-win | Out-Null
+          & $zig cc -target x86_64-windows-gnu -O2 -std=c11 `
+            -Wall -Wextra -Werror -c web/win32_secure.c `
+            -o build-win/win32_secure.strict.obj
+          if ($LASTEXITCODE -ne 0) { throw 'strict web/win32_secure.c compile failed' }
+          & $zig cc -target x86_64-windows-gnu -O2 -std=c11 `
+            -Wall -Wextra -Werror -c web/win32_entropy.c `
+            -o build-win/win32_entropy.strict.obj
+          if ($LASTEXITCODE -ne 0) { throw 'strict web/win32_entropy.c compile failed' }
+          Write-Host 'Web private-file ACL strict cross-compile passed'
+      - name: Web auth private DACL smoke
+        shell: pwsh
+        run: ./tests/smoke/web_auth_acl_windows.ps1 `
+          -BinDir build-win/web -OutDir build-win/smoke/web-acl
       - name: Web browser E2E (installed Edge, headless)
         shell: pwsh
         run: ./tests/smoke/web_browser_smoke.ps1
@@ -509,6 +528,7 @@ jobs:
           path: |
             build-win/smoke/web
             build-win/smoke/web-browser
+            build-win/smoke/web-acl
             build-win/smoke/webview
             test-results/screenshots
           if-no-files-found: warn
