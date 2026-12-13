@@ -1,6 +1,7 @@
 # NaxUI Web Backend Threat Model
 
-Status: P0-7 baseline, reviewed against `web/web.n` and
+Status: P0-7 implemented, reviewed against `web/web.n`, `web/secure_private.n`,
+`web/secure_private.windows_amd64.n`, `web/win32_secure.c`, and
 `web/html/html.n` on main `6e97b55`.
 
 ## 1. Scope and deployment assumptions
@@ -118,7 +119,11 @@ logout/expiry.
 - Sessions expire after `DEFAULT_SESSION_TTL_SECS = 1800` (configurable), and
   the map is capped at `MAX_SESSIONS = 512` with oldest-entry eviction.
 - Authenticated sessions are persisted atomically with `0600`/`0700`
-  permissions on POSIX (`ensure_private_dir`, `write_private_file`).
+  permissions on POSIX (`ensure_private_dir`, `write_private_file`). On
+  Windows the same functions use a protected DACL granting only the process
+  user, `LOCAL SYSTEM`, and `BUILTIN\Administrators`; inherited `Users`
+  grants are replaced, temporary files are created with the DACL, and a
+  second standard local user is denied in the Windows NTFS CI test.
 
 **Residual risk:** there is no idle-versus-absolute TTL distinction, no
 per-user session limit, and no token rotation on privilege change beyond
