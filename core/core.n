@@ -6635,6 +6635,21 @@ pub fn node_t.on_row_click(self, fn(int) f):node_t {
 
 pub type view_invalidation_fn_t = fn()
 view_invalidation_fn_t? g_view_invalidation = null
+int g_view_invalidation_serial = 0
+
+const VIEW_DIRTY_PATH_CAPACITY = 256
+
+type view_dirty_scope_t = struct {
+    string scope
+    [string] paths
+    bool overflow
+}
+
+type view_dirty_state_t = struct {
+    [view_dirty_scope_t] scopes
+}
+
+ref<view_dirty_state_t>? g_view_dirty_state = null
 
 pub fn set_view_invalidation(fn() callback) {
     g_view_invalidation = callback as view_invalidation_fn_t
@@ -6644,21 +6659,138 @@ pub fn clear_view_invalidation() {
     g_view_invalidation = null
 }
 
+// Use this for direct tree edits or external state changes that cannot provide
+// a scoped dirty path. It forces the next scoped layout to take a full
+// fingerprint instead of silently reusing a stale incremental snapshot.
+pub fn invalidate_view_all() {
+    invalidate_view()
+}
+
 fn invalidate_view() {
+    g_view_invalidation_serial += 1
+    if g_view_invalidation_serial < 0 {
+        g_view_invalidation_serial = 1
+    }
     if g_view_invalidation is view_invalidation_fn_t {
         (g_view_invalidation as view_invalidation_fn_t)()
     }
 }
 
+fn invalidate_view_scoped() {
+    if g_view_invalidation is view_invalidation_fn_t {
+        (g_view_invalidation as view_invalidation_fn_t)()
+    }
+}
+
+fn view_dirty_state():ref<view_dirty_state_t> {
+    if g_view_dirty_state is null {
+        var state = new view_dirty_state_t()
+        state.scopes = vec<view_dirty_scope_t>.cap_of(0)
+        g_view_dirty_state = state
+    }
+    return g_view_dirty_state as ref<view_dirty_state_t>
+}
+
+fn record_view_dirty(string scope, string path):bool {
+    if scope.len() == 0 || path.len() == 0 {
+        return false
+    }
+    var state = view_dirty_state()
+    var scopes = state.scopes
+    var i = 0
+    for item in scopes {
+        if item.scope == scope {
+            for existing in item.paths {
+                if existing == path {
+                    return true
+                }
+            }
+            if item.paths.len() >= VIEW_DIRTY_PATH_CAPACITY {
+                item.overflow = true
+                scopes[i] = item
+                state.scopes = scopes
+                return true
+            }
+            var paths = item.paths
+            paths.push(path)
+            item.paths = paths
+            scopes[i] = item
+            state.scopes = scopes
+            return true
+        }
+        i += 1
+    }
+    if scopes.len() >= VIEW_DIRTY_PATH_CAPACITY {
+        return false
+    }
+    var paths = vec<string>.cap_of(1)
+    paths.push(path)
+    scopes.push(view_dirty_scope_t{
+        scope: scope,
+        paths: paths,
+        overflow: false,
+    })
+    state.scopes = scopes
+    return true
+}
+
+pub fn view_invalidation_serial():int {
+    return g_view_invalidation_serial
+}
+
+pub fn view_dirty_overflowed(string scope):bool {
+    var state = view_dirty_state()
+    for item in state.scopes {
+        if item.scope == scope {
+            return item.overflow
+        }
+    }
+    return false
+}
+
+pub fn view_dirty_clear() {
+    g_view_dirty_state = null
+}
+
+pub fn take_view_dirty_paths(string scope):[string] {
+    var state = view_dirty_state()
+    var out = vec<string>.cap_of(0)
+    var keep = vec<view_dirty_scope_t>.cap_of(state.scopes.len())
+    for item in state.scopes {
+        if item.scope == scope {
+            out = item.paths
+        } else {
+            keep.push(item)
+        }
+    }
+    state.scopes = keep
+    return out
+}
+
 pub type signal_t<T> = struct {
     T value
     vec<fn()> subscribers
+    string dirty_scope
+    string dirty_path
 }
 
 pub fn signal<T>(T initial):ref<signal_t<T>> {
     var s = new signal_t<T>()
     s.value = initial
     s.subscribers = vec<fn()>.cap_of(0)
+    s.dirty_scope = ''
+    s.dirty_path = ''
+    return s
+}
+
+// Optional path-scoped signal used by layout_scoped(). The caller promises
+// that a value change is confined to this path when the tree is rebuilt.
+pub fn signal_scoped<T>(string scope, string path, T initial):ref<signal_t<T>> {
+    var s = new signal_t<T>()
+    s.value = initial
+    s.subscribers = vec<fn()>.cap_of(0)
+    s.dirty_scope = scope
+    s.dirty_path = path
     return s
 }
 
@@ -6681,7 +6813,15 @@ pub fn signal_t<T>.subscribe(&self, fn() f) {
 }
 
 pub fn signal_t<T>.notify(&self) {
-    invalidate_view()
+    if self.dirty_scope.len() > 0 && self.dirty_path.len() > 0 {
+        if record_view_dirty(self.dirty_scope, self.dirty_path) {
+            invalidate_view_scoped()
+        } else {
+            invalidate_view()
+        }
+    } else {
+        invalidate_view()
+    }
     for f in self.subscribers {
         f()
     }
