@@ -238,7 +238,7 @@ try {
         throw 'users.tsv missing after first start'
     }
     if (-not (Wait-Until {
-            Test-Path -LiteralPath $sessionsPath -and
+            (Test-Path -LiteralPath $sessionsPath) -and
             [System.IO.File]::ReadAllText($sessionsPath).Length -gt 0
         } 15000 'sessions.tsv was not created')) {
         throw 'sessions.tsv missing after first start'
