@@ -8156,6 +8156,18 @@ static NaxUIWindowContext *nui_live_window_context(int id) {
     return ctx;
 }
 
+int nu_window_set_title(int id, const char *title) {
+    NaxUIWindowContext *ctx = nui_live_window_context(id);
+    NSString *value;
+    if (!ctx || ![NSThread isMainThread]) return 0;
+    value = [NSString stringWithUTF8String:title ? title : ""];
+    if (!value) return 0;
+    [ctx.window setTitle:value];
+    snprintf(ctx->title, sizeof(ctx->title), "%s",
+             value.UTF8String ? value.UTF8String : "");
+    return 1;
+}
+
 static NSScreen *nui_primary_screen(void) {
     NSArray<NSScreen *> *screens = [NSScreen screens];
     if (screens.count > 0) return screens[0];

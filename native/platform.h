@@ -29,6 +29,7 @@ int nu_window_count(void);
 int nu_window_exists(int id);
 int nu_select_window(int id);
 const char *nu_window_title(int id);
+int nu_window_set_title(int id, const char *title);
 int nu_window_width(int id);
 int nu_window_height(int id);
 

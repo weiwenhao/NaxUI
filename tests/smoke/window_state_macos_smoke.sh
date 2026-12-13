@@ -605,6 +605,16 @@ window_info
 BORDERLESS_OFF_BOUNDS="$(info_field bounds)"
 IFS=',' read -r POST_X POST_Y POST_W POST_H <<<"$BORDERLESS_OFF_BOUNDS"
 
+send_action 117 title 0.8 window
+assert_probe "$LAST_PROBE_LINE" result ok
+assert_probe "$LAST_PROBE_LINE" detail none
+assert_probe "$LAST_PROBE_LINE" title NaxUI-Window-State-Renamed
+window_info
+if [[ "$(info_field title)" != "NaxUI-Window-State-Renamed" ]]; then
+    fail "title: CGWindow title is '$(info_field title)', expected NaxUI-Window-State-Renamed"
+fi
+echo "PASS title runtime=NaxUI-Window-State-Renamed"
+
 send_action 124 maximize 1.8 window
 assert_probe "$LAST_PROBE_LINE" result ok
 assert_probe "$LAST_PROBE_LINE" detail none

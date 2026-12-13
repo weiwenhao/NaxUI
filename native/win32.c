@@ -7458,6 +7458,25 @@ const char *nu_window_title(int id) {
     return g_windows[id].title;
 }
 
+int nu_window_set_title(int id, const char *title) {
+    nu_win32_window_t *window;
+    wchar_t wide[512];
+    if (id < 0 || id >= NU_MAX_WINDOWS || !g_windows[id].used ||
+        !g_windows[id].hwnd) {
+        return 0;
+    }
+    window = &g_windows[id];
+    if (title && title[0]) {
+        if (!utf8_to_utf16(title, wide, 512)) return 0;
+    } else {
+        wide[0] = 0;
+    }
+    if (!SetWindowTextW(window->hwnd, wide)) return 0;
+    snprintf(window->title, sizeof(window->title), "%s", title ? title : "");
+    wcscpy(window->base_title, wide);
+    return 1;
+}
+
 int nu_window_width(int id) {
     if (id < 0 || id >= NU_MAX_WINDOWS || !g_windows[id].used) return 0;
     return g_windows[id].width;
