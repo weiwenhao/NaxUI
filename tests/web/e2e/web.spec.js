@@ -967,6 +967,124 @@ test("keyed reconciler reorders mixed keyed and unkeyed children in place", asyn
   expect(result.clicks).toBe(1);
 });
 
+test("keyed reconciler inserts a keyed child among unkeyed siblings", async ({
+  page,
+}) => {
+  await page.goto(urls.fixture, { waitUntil: "networkidle" });
+  await expectRendered(page, "NaxUI Web E2E");
+
+  const result = await page.evaluate(() => {
+    const oldRoot = document.createElement("div");
+    oldRoot.innerHTML =
+      '<span data-key="alpha">alpha</span>' +
+      '<span data-unkeyed="middle">middle</span>' +
+      '<span data-key="beta">beta</span>';
+    const nextRoot = document.createElement("div");
+    nextRoot.innerHTML =
+      '<span data-key="alpha">alpha</span>' +
+      '<span data-key="gamma">gamma</span>' +
+      '<span data-unkeyed="middle">middle</span>' +
+      '<span data-key="beta">beta</span>';
+    const alpha = oldRoot.querySelector('[data-key="alpha"]');
+    const beta = oldRoot.querySelector('[data-key="beta"]');
+    const middle = oldRoot.querySelector("[data-unkeyed]");
+    const patched = window.__naxuiReconciler.patchCompatibleNode(
+      oldRoot,
+      nextRoot,
+      true,
+    );
+    return {
+      patched,
+      order: Array.from(oldRoot.children).map((el) => el.textContent),
+      sameAlpha: oldRoot.querySelector('[data-key="alpha"]') === alpha,
+      sameBeta: oldRoot.querySelector('[data-key="beta"]') === beta,
+      sameMiddle: oldRoot.querySelector("[data-unkeyed]") === middle,
+    };
+  });
+  expect(result.patched).toBe(true);
+  expect(result.order).toEqual(["alpha", "gamma", "middle", "beta"]);
+  expect(result.sameAlpha).toBe(true);
+  expect(result.sameBeta).toBe(true);
+  expect(result.sameMiddle).toBe(true);
+});
+
+test("keyed reconciler deletes mixed children without replacing siblings", async ({
+  page,
+}) => {
+  await page.goto(urls.fixture, { waitUntil: "networkidle" });
+  await expectRendered(page, "NaxUI Web E2E");
+
+  const result = await page.evaluate(() => {
+    const oldRoot = document.createElement("div");
+    oldRoot.innerHTML =
+      '<span data-key="alpha">alpha</span>' +
+      '<span data-unkeyed="middle">middle</span>' +
+      '<span data-key="beta">beta</span>';
+    const nextRoot = document.createElement("div");
+    nextRoot.innerHTML =
+      '<span data-key="alpha">alpha</span>' +
+      '<span data-key="beta">beta</span>';
+    const alpha = oldRoot.querySelector('[data-key="alpha"]');
+    const beta = oldRoot.querySelector('[data-key="beta"]');
+    const patched = window.__naxuiReconciler.patchCompatibleNode(
+      oldRoot,
+      nextRoot,
+      true,
+    );
+    return {
+      patched,
+      order: Array.from(oldRoot.children).map((el) => el.textContent),
+      sameAlpha: oldRoot.querySelector('[data-key="alpha"]') === alpha,
+      sameBeta: oldRoot.querySelector('[data-key="beta"]') === beta,
+      removedMiddle: oldRoot.querySelector("[data-unkeyed]") === null,
+    };
+  });
+  expect(result.patched).toBe(true);
+  expect(result.order).toEqual(["alpha", "beta"]);
+  expect(result.sameAlpha).toBe(true);
+  expect(result.sameBeta).toBe(true);
+  expect(result.removedMiddle).toBe(true);
+});
+
+test("keyed reconciler skips mismatched unkeyed node types without hanging", async ({
+  page,
+}) => {
+  await page.goto(urls.fixture, { waitUntil: "networkidle" });
+  await expectRendered(page, "NaxUI Web E2E");
+
+  const result = await page.evaluate(() => {
+    const oldRoot = document.createElement("div");
+    oldRoot.innerHTML =
+      '<span data-key="kept">kept</span>' +
+      'lead<span data-unkeyed="first">first</span>';
+    const nextRoot = document.createElement("div");
+    nextRoot.innerHTML =
+      '<span data-key="kept">kept</span>' +
+      '<span data-unkeyed="second">second</span>tail';
+    const kept = oldRoot.querySelector('[data-key="kept"]');
+    const first = oldRoot.querySelector("[data-unkeyed]");
+    const patched = window.__naxuiReconciler.patchCompatibleNode(
+      oldRoot,
+      nextRoot,
+      true,
+    );
+    return {
+      patched,
+      nodes: Array.from(oldRoot.childNodes).map((node) =>
+        node.nodeType === 3 ? `text:${node.nodeValue}` : node.tagName,
+      ),
+      texts: Array.from(oldRoot.childNodes).map((node) => node.textContent),
+      sameKept: oldRoot.querySelector('[data-key="kept"]') === kept,
+      sameSpan: oldRoot.querySelector("[data-unkeyed]") === first,
+    };
+  });
+  expect(result.patched).toBe(true);
+  expect(result.nodes).toEqual(["SPAN", "SPAN", "text:tail"]);
+  expect(result.texts).toEqual(["kept", "second", "tail"]);
+  expect(result.sameKept).toBe(true);
+  expect(result.sameSpan).toBe(true);
+});
+
 test("todo: checked state, add, remove, labels", async ({ page }, testInfo) => {
   await page.goto(urls.todo, { waitUntil: "networkidle" });
   const body = await expectRendered(page, "NaxUI Todo");

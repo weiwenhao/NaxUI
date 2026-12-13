@@ -4468,15 +4468,16 @@ function patchKeyedChildren(el,next){
 const oldInfo=childReconcileInfo(el.childNodes);
 const nextInfo=childReconcileInfo(next.childNodes);
 if(!oldInfo||!nextInfo){return false;}
-if(oldInfo.unkeyed.length!==nextInfo.unkeyed.length){return false;}
+const oldChildren=Array.from(el.childNodes);
+const used=new Set();
 const oldByKey=new Map();
 for(let i=0;i<el.childNodes.length;i+=1){
 const child=el.childNodes[i];
 const key=child.nodeType===1?child.getAttribute("data-key")||"":"";
 if(key){oldByKey.set(key,child);}
 }
+const oldUnkeyed=oldInfo.unkeyed.slice();
 const resolved=[];
-let unkeyedIndex=0;
 for(let i=0;i<next.childNodes.length;i+=1){
 const nextChild=next.childNodes[i];
 const key=nextChild.nodeType===1?nextChild.getAttribute("data-key")||"":"";
@@ -4485,9 +4486,11 @@ const matched=oldByKey.get(key);
 if(matched){oldByKey.delete(key);}
 resolved.push({node:matched||null,next:nextChild});
 } else {
-const matched=oldInfo.unkeyed[unkeyedIndex];
-unkeyedIndex+=1;
-if(!matched||matched.nodeType!==nextChild.nodeType){return false;}
+let matched=null;
+while(oldUnkeyed.length>0){
+const candidate=oldUnkeyed.shift();
+if(candidate.nodeType===nextChild.nodeType){matched=candidate;break;}
+}
 resolved.push({node:matched,next:nextChild});
 }
 }
@@ -4495,6 +4498,7 @@ let ref=el.firstChild;
 for(let i=0;i<resolved.length;i+=1){
 const item=resolved[i];
 const node=item.node||document.importNode(item.next,true);
+used.add(node);
 if(node===ref){
 ref=node.nextSibling;
 } else {
@@ -4502,7 +4506,9 @@ el.insertBefore(node,ref);
 }
 if(item.node&&!patchCompatibleNode(node,item.next,true)){return false;}
 }
-oldByKey.forEach(function(node){node.remove();});
+oldChildren.forEach(function(node){
+if(!used.has(node)){node.remove();}
+});
 return true;
 }
 function patchChildren(el,next,pathMayChange){
@@ -4516,7 +4522,6 @@ next,
 pathMayChange||el.childNodes.length!==next.childNodes.length,
 );
 }
-if(!oldInfo.anyKeyed||!nextInfo.anyKeyed){return false;}
 return patchKeyedChildren(el,next);
 }
 function patchCompatibleNode(el,next,pathMayChange){

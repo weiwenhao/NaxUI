@@ -35,6 +35,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -78,6 +79,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -114,11 +116,13 @@ jobs:
           bash -n tests/smoke/wayland_atspi_smoke_inner.sh
           bash -n tests/smoke/fcitx5_ime_smoke.sh
           bash -n tests/smoke/fcitx5_ime_smoke_inner.sh
+          bash -n scripts/audit-linux-orca-a11y.sh
           python3 - <<'PY'
           import pathlib
 
           for name in (
               "atspi_a11y_probe.py",
+              "atspi_action_probe.py",
               "atspi_focus_action_probe.py",
               "atspi_text_write_probe.py",
               "linux_a11y_query.py",
@@ -184,6 +188,7 @@ jobs:
 
       - name: Install sanitizer prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential
 
@@ -202,6 +207,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -292,6 +298,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -348,6 +355,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -413,6 +421,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -564,6 +573,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -626,6 +636,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
