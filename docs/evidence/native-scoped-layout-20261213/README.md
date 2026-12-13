@@ -15,7 +15,7 @@ layout; the opt-in core API remains available to embedders.
 
 ## Verification
 
-- Source commit tested: `b46f667037537f17c60b79b078dabeb1fb348fa9`
+- Source commit tested: `66386fc47705ea4729b784a8b3c3a8fdf37f5caf`
 - Toolchain: pinned Nax `weekly.2026.50` at
   `f19737caacc3a7aa270a74ae79ff0cd67fe79bce`; the local compiler reports
   `Nax Programming Language Compiler v0.7.4`; Linux x86_64
