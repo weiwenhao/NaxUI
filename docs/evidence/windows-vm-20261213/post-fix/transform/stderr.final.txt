@@ -1,0 +1,5 @@
+native: D3D11CreateDevice hardware failed (hr=0x887a0004)
+native: DXGI flip-model swap-chain creation failed (hr=0x887a0001)
+native: D3D11 flip-model swap chain unavailable; trying the legacy bitblt swap chain
+native: D3D11 WARP device active (windows-d3d11-warp, bitblt swap chain)
+native: Windows text path directwrite-d2d-color active (D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT)

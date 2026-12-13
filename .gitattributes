@@ -1,2 +1,3 @@
 # Captured evidence is byte-for-byte output, not authored source.
 docs/evidence/** -whitespace
+docs/evidence/** -text
