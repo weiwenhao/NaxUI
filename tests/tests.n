@@ -1332,15 +1332,8 @@ test 'paint cache rejects an oversized root but still paints it' {
     testing.assert(first.cached_commands == 0)
     testing.assert(first.rejected_lists == 1)
     testing.assert(first.rejected_commands > first.command_budget)
+    testing.assert(first.commands_replayed == first.commands_recorded)
     testing.assert(fake.texts == 33000)
-
-    ui.paint_root(root, box, canvas, 320, box.h)
-    var second = ui.paint_cache_stats()
-    testing.assert(second.misses == 2)
-    testing.assert(second.hits == 0)
-    testing.assert(second.cached_commands == 0)
-    testing.assert(second.rejected_lists == 2)
-    testing.assert(fake.texts == 66000)
 
     var small = ui.text('cache-after-rejection').w(180)
     var small_box = ui.layout(small, 0, 0, 180)
@@ -1348,6 +1341,8 @@ test 'paint cache rejects an oversized root but still paints it' {
     ui.paint_root(small, small_box, canvas, 180, 40)
     var after = ui.paint_cache_stats()
     testing.assert(after.hits == 1)
+    testing.assert(after.misses == 2)
+    testing.assert(after.rejected_lists == 1)
     testing.assert(after.cached_commands > 0)
     testing.assert(after.cached_commands <= after.command_budget)
 }

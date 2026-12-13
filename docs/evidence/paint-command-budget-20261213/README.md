@@ -22,11 +22,31 @@ NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
 git diff --check
 ```
 
-- Core suite: exit 0, `All 72 tests passed.` The four new regressions cover
-  aggregate pressure from twelve 3500-node roots, an oversized 33000-node
-  root that still paints, exact collision replacement accounting, and reset.
-- Full suite run: 24/24 suites, 334/334 tests passed.
+- Raw logs: [tests-72.log](tests-72.log) and
+  [full-24-suite-334.log](full-24-suite-334.log).
+- Core suite: exit 0, `All 72 tests passed.` in 2:17.67 wall clock, with a
+  13,327,076 KB process peak RSS. The four new regressions cover aggregate
+  pressure from twelve 3500-node roots, an oversized 33000-node root that is
+  rejected from the cache but still paints, exact collision replacement
+  accounting, and reset.
+- Full suite: exit 0, 24/24 suites and 334/334 tests passed in 33:51.74 wall
+  clock, with a 13,705,568 KB process peak RSS.
 - `git diff --check`: exit 0.
+
+## Oversized-root cost
+
+The 33000-node regression was timed in isolation with a temporary test, then
+removed from the suite. Its test runtime was 5,387 ms: 3,910 ms for tree
+build/layout and 1,477 ms for the oversized paint that was rejected and
+replayed. The process peak RSS was 8,623,232 KB; a same-import trivial control
+peaked at 8,573,476 KB, leaving roughly 49 MB and 5.4 s attributable to the
+test. The multi-GB process peak is dominated by the pinned Nax compiler
+baseline, not by this test.
+
+That overhead is a CI cost of exercising the rejection path at this scale, not
+a production paint benchmark. Rejection still costs one full backend replay, so
+the 33000-node case is intentionally a regression test rather than a
+performance target.
 
 The budget is command-count based, not byte exact; text payload sizes are not
 separately metered. This is retained-cache accounting, not a paint-performance
