@@ -3,6 +3,26 @@
 本文记录 2026-12-05 在 Windows 11 x86_64 上实际执行过的 NaxUI 验证。
 macOS、Wayland、WebKitGTK 和 Linux 上的行为不能从本文的 Windows 结果推断。
 
+## 0. 2026-12-13 Session 1 VM 补测（window-state / multiwindow / monitor / transform）
+
+在 Windows 7 SP1 build 7601 x86_64、UTM QEMU TCG（Apple M4 host，4 GB/1 vCPU）
+的已登录 Session 1 桌面，补跑了 `examples/window_state_probe`、multiwindow、
+monitor/DPI 和 transformed GUI click：
+
+- window-state 14/14 动作 PASS，包括 maximize/restore/minimize/fullscreen/
+  move/borderless 与冲突 fail-closed；`WM_CLOSE` 正常 exit 0。
+- 两个真实窗口 PASS；独立计数、真实点击路由、关闭 A 保留 B、末窗关闭 exit 0。
+- monitor/DPI PASS：count=1、primary=0、window_scale_milli=1000、1024x768、
+  work area 0,0 1024x728，并与 Windows Forms 交叉核对。
+- transform PASS：两次 transformed click 命中，original-only miss 不计数，
+  第二次 click 改变 fixture 像素。
+
+这仍是 VM 证据，不是硬件矩阵：Win7 build 7601 不暴露 UIA text nodes，
+D3D11 硬件不可用并回退 WARP/GDI；真实多屏/mixed-DPI 未覆盖。原始日志、截图、
+命令和逐文件 SHA-256 在
+[`docs/evidence/windows-vm-20261213/`](evidence/windows-vm-20261213/README.md)。
+
+
 ## 1. 验证主机与环境
 
 | 项 | 值 |
