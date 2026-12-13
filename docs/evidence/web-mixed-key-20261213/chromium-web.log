@@ -1,0 +1,33 @@
+
+Running 26 tests using 1 worker
+
+(node:3299514) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/26] [chromium] › tests/web/e2e/web.spec.js:239:1 › security: CSRF, same-origin checks, rotation, secure cookie
+[2/26] [chromium] › tests/web/e2e/web.spec.js:490:1 › counter: click, controlled input, focus/caret, centering
+[3/26] [chromium] › tests/web/e2e/web.spec.js:552:1 › render updates patch compatible trees without replacing the root
+[4/26] [chromium] › tests/web/e2e/web.spec.js:596:1 › render updates patch unkeyed shape changes without replacing the root
+[5/26] [chromium] › tests/web/e2e/web.spec.js:631:1 › render updates patch unkeyed removals without replacing the root
+[6/26] [chromium] › tests/web/e2e/web.spec.js:671:1 › render updates preserve uncontrolled scroll positions
+[7/26] [chromium] › tests/web/e2e/web.spec.js:698:1 › keyed list reorder keeps node identity, text order, and patch stats
+[8/26] [chromium] › tests/web/e2e/web.spec.js:744:1 › keyed list insert and delete reuse unaffected DOM nodes
+[9/26] [chromium] › tests/web/e2e/web.spec.js:832:1 › keyed list reorder preserves focus and scroll
+[10/26] [chromium] › tests/web/e2e/web.spec.js:890:1 › keyed reconciler fails closed for duplicate keys
+[11/26] [chromium] › tests/web/e2e/web.spec.js:922:1 › keyed reconciler reorders mixed keyed and unkeyed children in place
+[12/26] [chromium] › tests/web/e2e/web.spec.js:970:1 › keyed reconciler inserts a keyed child among unkeyed siblings
+[13/26] [chromium] › tests/web/e2e/web.spec.js:1011:1 › keyed reconciler deletes mixed children without replacing siblings
+[14/26] [chromium] › tests/web/e2e/web.spec.js:1049:1 › keyed reconciler skips mismatched unkeyed node types without hanging
+[15/26] [chromium] › tests/web/e2e/web.spec.js:1088:1 › todo: checked state, add, remove, labels
+[16/26] [chromium] › tests/web/e2e/web.spec.js:1118:1 › fixture: disabled, checkbox, scroll, a11y, multiline, alignment
+[17/26] [chromium] › tests/web/e2e/web.spec.js:1253:1 › widgets: tabs, table rows, and the 10k virtual window
+[18/26] [chromium] › tests/web/e2e/web.spec.js:1326:1 › form widgets: radio, switch, slider, select, and tree interactions
+[19/26] [chromium] › tests/web/e2e/web.spec.js:1438:1 › searchable select filters, reports no matches, and preserves original indices
+[20/26] [chromium] › tests/web/e2e/web.spec.js:1520:1 › multi select exposes ARIA state, toggles with pointer and keyboard, and preserves selection
+[21/26] [chromium] › tests/web/e2e/web.spec.js:1585:1 › radio group has one tab stop and roving keyboard selection skips disabled items
+[22/26] [chromium] › tests/web/e2e/web.spec.js:1646:1 › session: independent clients, reload persistence, reset, expiry
+[23/26] [chromium] › tests/web/e2e/web.spec.js:1811:3 › mobile viewport 390x844 › fixture: narrow layout, touch targets, touch tap/scroll, accessibility
+[24/26] [chromium] › tests/web/e2e/web.spec.js:1960:3 › mobile viewport 390x844 › safe-area CSS is declared for all edges
+[25/26] [chromium] › tests/web/e2e/web.spec.js:1978:3 › mobile viewport 390x844 › Chromium applies safe-area inset overrides
+[26/26] [chromium] › tests/web/e2e/web.spec.js:2017:3 › mobile viewport 390x844 › PWA: manifest, icons, cache-free worker, session/CSRF after install
+  26 passed (44.8s)
