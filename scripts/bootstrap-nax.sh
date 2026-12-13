@@ -11,6 +11,7 @@ NAX_TARBALL_SHA256="ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa0
 NAX_TARBALL_URL="https://codeload.github.com/naxlang/nax/tar.gz/refs/tags/${NAX_TAG}"
 FLOAT_CONSTANT_KEY_PATCH="scripts/patches/nax-float-constant-key.patch"
 WINDOWS_RENAME_REPLACE_PATCH="scripts/patches/nax-windows-rename-replace.patch"
+WINDOWS_ARENA_CROSS_REGION_PATCH="scripts/patches/nax-windows-arena-cross-region.patch"
 
 case "${HOST_OS}:${HOST_ARCH}" in
     Linux:x86_64)
@@ -25,8 +26,8 @@ case "${HOST_OS}:${HOST_ARCH}" in
         exit 2
         ;;
 esac
-PATCHES=("${FLOAT_CONSTANT_KEY_PATCH}" "${WINDOWS_RENAME_REPLACE_PATCH}")
-PATCH_SIGNATURE="${FLOAT_CONSTANT_KEY_PATCH}+${WINDOWS_RENAME_REPLACE_PATCH}"
+PATCHES=("${FLOAT_CONSTANT_KEY_PATCH}" "${WINDOWS_RENAME_REPLACE_PATCH}" "${WINDOWS_ARENA_CROSS_REGION_PATCH}")
+PATCH_SIGNATURE="${FLOAT_CONSTANT_KEY_PATCH}+${WINDOWS_RENAME_REPLACE_PATCH}+${WINDOWS_ARENA_CROSS_REGION_PATCH}"
 
 TOOLCHAIN_DIR="${NAX_TOOLCHAIN_DIR:-${ROOT}/.toolchain}"
 NAX_SRC="${TOOLCHAIN_DIR}/nax-src"
