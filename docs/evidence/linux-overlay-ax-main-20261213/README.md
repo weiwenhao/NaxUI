@@ -59,8 +59,8 @@ pyatspi 读取桌面树。整个命令退出码 `0`；`results.txt` 为 50 行 `
 
 ## 与首轮失败运行的关系
 
-首轮 `linux-overlay-ax-final-20261213` 有 2 个失败，均为验证脚本缺陷，
-不是产品行为缺陷：
+首轮运行有 2 个失败，均为验证脚本缺陷，不是产品行为缺陷；失败快照未提交，
+这里保留修复记录以便复查：
 
 1. `overlay-toast-dismiss`：pyatspi 把 GTK 按钮报告为 `push button`，
    旧 probe 按 `button` 查找，因此没有真正点击到 `Dismiss`；toast 只是
@@ -78,9 +78,13 @@ pyatspi 读取桌面树。整个命令退出码 `0`；`results.txt` 为 50 行 `
   真实 AT-SPI 焦点与 action 记录。
 - `overlay/orca-speech.log`、`overlay/expected-speech.tsv`、
   `overlay/audio-stats.txt`：Orca 朗读与音频统计。
+- `overlay/orca-events.log`、`overlay/speechd-audio.log`、
+  `overlay/logs/*.gz`：原始 Orca 事件、speech-dispatcher 投递日志和压缩
+  后的完整 debug 日志。
 - `overlay/screenshot.png`：运行中的 overlay 截图。
 - `overlay/app.log`、`overlay/openbox.log`、`overlay/outer.log`：
   应用、窗口管理器与总控日志。
+- `SHA256SUMS`：本目录已提交证据文件的校验和。
 
 ## 范围与限制
 
@@ -90,3 +94,5 @@ pyatspi 读取桌面树。整个命令退出码 `0`；`results.txt` 为 50 行 `
   Linux 读屏器）未覆盖。
 - 只覆盖 overlay scenario，不代表 widget/form/counter 场景。
 - speech-dispatcher 音频统计证明 Orca 实际合成语音，但不替代人工听测。
+- 原始 `speech.wav`/`speech.raw` 因体积未提交；`audio-stats.txt` 明确记录
+  191.632 秒、3,238,047 个非零采样，且 Orca 语音日志保留完整朗读序列。
