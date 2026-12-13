@@ -1,0 +1,21 @@
+**********************
+Windows PowerShell 脚本开始
+开始时间: 20261213143801
+用户名  : YD\Administrator 
+计算机	  : YD (Microsoft Windows NT 6.1.7601 Service Pack 1) 
+**********************
+PASS monitor probe window shot=C:\Users\Administrator\outmt\monitor\monitor.png size=480x320 colors=67 hash=92a8ea28c8e1608422bb8796f8a2ad22d74bb5fc953467c5b3d1dfefe01edf18
+PASS monitor/DPI count=1 primary=0 window-monitor=0 window-scale=1000
+FAIL monitor probe exited 
+PASS transform initial shot=C:\Users\Administrator\outmt\transform\initial.png size=640x560 colors=25 hash=e8c0796d5aeaf4cb8532be4cfc6c0b90fe4d3a4e9f7bfef029cd7f3bafe61343
+PASS transformed purple region pixels=4979 physical-centroid=505,389 scale=1
+PASS original-only miss point rgb=20,24,32
+PASS transform first hit shot=C:\Users\Administrator\outmt\transform\hit-1.png size=640x560 colors=26 hash=88b74b8679ad6394fdaa59d5678bad074762511a3f4da07952592594de570d83
+PASS transformed button first click=1
+PASS transform original-only miss shot=C:\Users\Administrator\outmt\transform\miss.png size=640x560 colors=25 hash=e8c0796d5aeaf4cb8532be4cfc6c0b90fe4d3a4e9f7bfef029cd7f3bafe61343
+PASS original-only click did not increment
+PASS transform second hit shot=C:\Users\Administrator\outmt\transform\hit-2.png size=640x560 colors=26 hash=88b74b8679ad6394fdaa59d5678bad074762511a3f4da07952592594de570d83
+**********************
+Windows PowerShell 脚本结束
+结束时间: 20261213143849
+**********************
