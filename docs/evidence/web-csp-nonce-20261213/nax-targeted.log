@@ -1,0 +1,31 @@
+== tests/visuals/visuals.n ==
+Test [1/12] default theme uses astryx dark tokens ... OK
+Test [2/12] button hover and disabled state use shared theme tokens ... OK
+Test [3/12] runtime theme changes resolved helper colors ... OK
+Test [4/12] token styles resolve against the active theme at draw time ... OK
+Test [5/12] numeric animation interpolates and eases deterministically ... OK
+Test [6/12] custom clock hook supplies deterministic animation time ... OK
+Test [7/12] fixed clock drives opacity and offset during native paint ... OK
+Test [8/12] animation activity ends at the deterministic boundary ... OK
+Test [9/12] image layout and missing-image fallback use the canvas contract ... OK
+Test [10/12] html theme tokens switch and text backgrounds paint ... OK
+Test [11/12] html emits keyframes and a served image path ... OK
+Test [12/12] icons stroke the shared grid and a button reserves its slot ... OK
+All 12 tests passed.
+== tests/fuzz/fuzz.n ==
+Test [1/5] malformed and truncated SVG input is bounded and fail-closed ... OK
+Test [2/5] deep and byte-level SVG mutations do not escape the parser budget ... OK
+Test [3/5] malformed Markdown is bounded and HTML-escaped ... OK
+Test [4/5] rich editor deserializer rejects malformed fields without losing bounds ... OK
+Test [5/5] HTML serializer escapes every untrusted text and attribute value ... OK
+All 5 tests passed.
+== tests/web_widgets/controls_wave1/controls_wave1.n ==
+Test [1/8] accordion emits button region expanded state and hidden body ... OK
+Test [2/8] avatar badge breadcrumb and skeleton expose accessible markup ... OK
+Test [3/8] segmented stepper rating and reduced motion form semantics are present ... OK
+Test [4/8] control state helpers clamp and disabled state stays real ... OK
+Test [5/8] icons export the shared 24 unit grid as aria hidden svg ... OK
+Test [6/8] icon buttons and leading icons share the flex gap slot ... OK
+Test [7/8] button group exposes a group role over its segments ... OK
+Test [8/8] theme css declares motion and disabled tokens in css units ... OK
+All 8 tests passed.

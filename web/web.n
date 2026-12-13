@@ -655,13 +655,33 @@ fn no_store_headers(ref<http.response_t> res) {
     res.headers['Vary'] = 'Cookie'
 }
 
-fn web_security_headers(ref<http.response_t> res) {
+fn csp_policy(string nonce):string {
+    var style_src = "'self'"
+    var script_src = "'self'"
+    if nonce.len() > 0 {
+        style_src += " 'nonce-" + nonce + "'"
+        script_src += " 'nonce-" + nonce + "'"
+    }
+    return "default-src 'self'; img-src 'self' data:; style-src " + style_src +
+           "; style-src-attr 'unsafe-inline'; script-src " + script_src +
+           "; script-src-attr 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+}
+
+fn web_security_headers_nonce(ref<http.response_t> res, string nonce) {
     no_store_headers(res)
-    res.headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    res.headers['Content-Security-Policy'] = csp_policy(nonce)
+}
+
+fn web_security_headers(ref<http.response_t> res) {
+    web_security_headers_nonce(res, '')
+}
+
+fn auth_security_headers_nonce(ref<http.response_t> res, string nonce) {
+    web_security_headers_nonce(res, nonce)
 }
 
 fn auth_security_headers(ref<http.response_t> res) {
-    web_security_headers(res)
+    web_security_headers_nonce(res, '')
 }
 
 fn web_bind_addr():string {
@@ -699,7 +719,11 @@ fn log_web_bind(string label, string addr, int port, bool secure_cookie) {
 }
 
 fn send_auth_error(ref<http.response_t> res, int status, string message, string body) {
-    auth_security_headers(res)
+    send_auth_error_nonce(res, status, message, body, '')
+}
+
+fn send_auth_error_nonce(ref<http.response_t> res, int status, string message, string body, string nonce) {
+    auth_security_headers_nonce(res, nonce)
     res.status = status
     res.message = message
     res.send(body)
@@ -1034,7 +1058,8 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
     }
 
     app.get('/', fn(http.request_t req, ref<http.response_t> res):void! {
-        web_security_headers(res)
+        var nonce = random_token()
+        web_security_headers_nonce(res, nonce)
         lock.lock()
         var session = acquire_session(req)
         if session.fresh {
@@ -1047,7 +1072,7 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         if ui.expire_toasts(root, ui.now_ms()) > 0 {
             root = session.view()
         }
-        var body = html.page_with_csrf(title, root, session.csrf_token)
+        var body = html.page_with_csrf_nonce(title, root, session.csrf_token, nonce)
         lock.unlock()
         content_html(res, body)
     })
@@ -1403,7 +1428,8 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
     }
 
     var landing = fn(http.request_t req, ref<http.response_t> res):void! {
-        auth_security_headers(res)
+        var nonce = random_token()
+        auth_security_headers_nonce(res, nonce)
         lock.lock()
         var session = acquire_session(req)
         var body = ''
@@ -1415,9 +1441,9 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             if ui.expire_toasts(root, ui.now_ms()) > 0 {
                 root = session.view()
             }
-            body = html.page_with_auth(title, root, session.csrf_token, session.username)
+            body = html.page_with_auth_nonce(title, root, session.csrf_token, session.username, nonce)
         } else {
-            body = html.login_page(title, session.csrf_token, '')
+            body = html.login_page_nonce(title, session.csrf_token, '', nonce)
         }
         lock.unlock()
         if session.fresh {
@@ -1472,8 +1498,9 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             var ignored = pbkdf2_sha256(password as [u8], decoy_salt, PBKDF2_ITERATIONS)
         }
         if !valid_credentials {
-            var page = html.login_page(title, auth.csrf_token, 'Invalid username or password')
-            send_auth_error(res, 401, 'Unauthorized', page)
+            var nonce = random_token()
+            var page = html.login_page_nonce(title, auth.csrf_token, 'Invalid username or password', nonce)
+            send_auth_error_nonce(res, 401, 'Unauthorized', page, nonce)
             lock.unlock()
             return
         }

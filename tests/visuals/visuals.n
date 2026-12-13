@@ -337,7 +337,7 @@ test 'html emits keyframes and a served image path' {
     testing.assert(!out.contains('opacity:-0'))
     testing.assert(out.contains('/asset?path=examples%2Fvisuals%2Fassets%2Fnaxui-mark.png'))
     testing.assert(out.contains('alt="NaxUI mark"'))
-    testing.assert(out.contains('onerror="this.hidden=true;this.nextElementSibling.hidden=false"'))
+    testing.assert(!out.contains('onerror='))
     testing.assert(out.contains('class="nax-image-missing" hidden'))
 }
 
