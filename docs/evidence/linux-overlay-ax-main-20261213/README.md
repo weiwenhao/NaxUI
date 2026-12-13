@@ -9,10 +9,10 @@ registry + Orca + speech-dispatcher 的实际进程，不是 shared-core 单测�
 
 ## 基线与身份
 
-- 基线：`c120799edf4a2b27c3fa268d10ad160efb165e38`（`origin/main`，
-  PR #80 合并后）。
-- 验证树：`65175c82f6c6a038df0a4a2de903028f6237025c`
-  （`c120799` + 本目录同一 PR 的 audit 脚本/AT-SPI probe 改动）。
+- 运行时基线：`f3eb4d38bdbff57bc9cedff0977dfa8d2d98e994`
+  （生成本目录证据时的 `origin/main`）。
+- 验证树：`93845ef450f0de9e9c2b9859d6e9e89ff8d16e7c`
+  （运行时基线 + 本 PR 的 audit 脚本/AT-SPI probe/证据改动）。
 - 分支：`wzzc-dev/naxui-linux-overlay-recheck`。
 - 宿主：Ubuntu 24.04.3 LTS，x86_64；Xvfb 820x900，Openbox 窗口管理器。
 - 工具链：仓库 pinned Nax `weekly.2026.50`，commit
@@ -79,8 +79,8 @@ pyatspi 读取桌面树。整个命令退出码 `0`；`results.txt` 为 50 行 `
 - `overlay/orca-speech.log`、`overlay/expected-speech.tsv`、
   `overlay/audio-stats.txt`：Orca 朗读与音频统计。
 - `overlay/orca-events.log`、`overlay/speechd-audio.log`、
-  `overlay/logs/*.gz`：原始 Orca 事件、speech-dispatcher 投递日志和压缩
-  后的完整 debug 日志。
+  `overlay/orca-debug.log`：原始 Orca 事件、speech-dispatcher 投递日志和
+  完整 debug 日志。
 - `overlay/screenshot.png`：运行中的 overlay 截图。
 - `overlay/app.log`、`overlay/openbox.log`、`overlay/outer.log`：
   应用、窗口管理器与总控日志。
@@ -95,4 +95,4 @@ pyatspi 读取桌面树。整个命令退出码 `0`；`results.txt` 为 50 行 `
 - 只覆盖 overlay scenario，不代表 widget/form/counter 场景。
 - speech-dispatcher 音频统计证明 Orca 实际合成语音，但不替代人工听测。
 - 原始 `speech.wav`/`speech.raw` 因体积未提交；`audio-stats.txt` 明确记录
-  191.632 秒、3,238,047 个非零采样，且 Orca 语音日志保留完整朗读序列。
+  192.687 秒、3,252,597 个非零采样，且 Orca 语音日志保留完整朗读序列。
