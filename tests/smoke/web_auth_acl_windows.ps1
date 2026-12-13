@@ -79,7 +79,8 @@ function Get-SidString([object]$IdentityReference) {
 
 function Assert-PrivateAcl([string]$Path, [string]$Label) {
     $acl = Get-Acl -LiteralPath $Path
-    $rules = @($acl.Access)
+    $rules = @($acl.GetAccessRules(
+        $true, $true, [System.Security.Principal.SecurityIdentifier]))
     if (-not $acl.AreAccessRulesProtected) {
         Fail "${Label}: DACL is not protected from parent inheritance"
     } else {
@@ -108,6 +109,19 @@ function Assert-PrivateAcl([string]$Path, [string]$Label) {
             Fail "${Label}: missing required allow ACE for $required"
         }
     }
+}
+
+function Test-AllowSid([string]$Path, [string]$Sid) {
+    $acl = Get-Acl -LiteralPath $Path
+    $rules = @($acl.GetAccessRules(
+        $true, $true, [System.Security.Principal.SecurityIdentifier]))
+    foreach ($rule in $rules) {
+        if ($rule.AccessControlType.ToString() -eq 'Allow' -and
+            (Get-SidString $rule.IdentityReference) -eq $Sid) {
+            return $true
+        }
+    }
+    return $false
 }
 
 function Grant-UsersFullControl([string]$Path, [bool]$Container) {
@@ -209,6 +223,11 @@ try {
     $dataDir = Join-Path $script:TempRoot 'data'
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
     Grant-UsersFullControl $dataDir $true
+    if (Test-AllowSid $dataDir 'S-1-5-32-545') {
+        Pass 'pre-created auth directory has the inherited Users ACE fixture'
+    } else {
+        Fail 'failed to create the inherited Users ACE fixture on the auth directory'
+    }
     Pass 'pre-created auth directory with an inherited Users ACE'
 
     $usersPath = Join-Path $dataDir 'users.tsv'
@@ -249,6 +268,13 @@ try {
     Grant-UsersFullControl $usersPath $false
     Grant-UsersFullControl $sessionsPath $false
     Grant-UsersFullControl $dataDir $true
+    foreach ($fixturePath in @($usersPath, $sessionsPath)) {
+        if (Test-AllowSid $fixturePath 'S-1-5-32-545') {
+            Pass "pre-created permissive Users ACE on $(Split-Path -Leaf $fixturePath)"
+        } else {
+            Fail "failed to create the permissive Users ACE fixture on $(Split-Path -Leaf $fixturePath)"
+        }
+    }
     Pass 'pre-created permissive existing users.tsv/sessions.tsv and directory ACLs'
 
     $server = Start-AuthServer $dataDir
