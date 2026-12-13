@@ -402,7 +402,10 @@ var root = ui.card()
 按输入顺序创建真实 OS 窗口，窗口 id 就是数组下标，范围为 `[0, 15]`，本次运行内稳定。
 `run_all` 与 `run_windows` 等价；查询和生命周期 API 为
 `close_window(id)`、`focus_window(id)`、`window_count()`、`window_exists(id)`、
-`window_title(id)`、`window_width(id)`、`window_height(id)` 和显式 `quit()`。
+`window_title(id)`、`set_window_title(id, title)`、`window_width(id)`、
+`window_height(id)` 和显式 `quit()`。`set_window_title` 在 Linux GTK3/X11、
+Windows 和 macOS 上更新真实 OS 窗口标题并返回是否成功；无效 id、后端不可用
+或无法应用时返回 `false`，portable 后端保持 fail-closed。
 `native.run(title, w, h, view)` 保留为单窗口兼容包装，始终使用 id 0。
 
 窗口状态 API 为 `set_window_mode(id, window_mode_t)`、`window_mode(id)`、

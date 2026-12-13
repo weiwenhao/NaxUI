@@ -262,6 +262,14 @@ else
         "$(xprop -id "$WINDOW" _MOTIF_WM_HINTS 2>/dev/null | tr '\n' ' ')"
 fi
 
+press_key Delete
+expect_probe title title 'title=NaxUI-Window-State-Renamed'
+ACTUAL_TITLE="$(xdotool getwindowname "$WINDOW" 2>/dev/null || true)"
+if [[ "$ACTUAL_TITLE" != 'NaxUI-Window-State-Renamed' ]]; then
+    fail "title: OS window title is '$ACTUAL_TITLE', expected NaxUI-Window-State-Renamed"
+fi
+printf 'window-state title runtime=%s\n' "$ACTUAL_TITLE"
+
 press_key Left
 expect_probe report-left report-left 'mode=0 '
 

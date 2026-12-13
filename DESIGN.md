@@ -485,7 +485,8 @@ blocker 见对应 bring-up 文档。
 公开规格是值语义的 `window_spec_t { title, width, height, view: fn(): ui.node_t }`。
 `native.run_windows([window_spec_t])` 和等价的 `run_all` 按数组下标创建真实 OS
 窗口，id 为 `[0, 15]` 内稳定下标；`window_title/width/height(id)` 提供 id 到
-title/size 的查询映射。`native.close_window(id)`、`focus_window(id)`、
+title/size 的查询映射，`set_window_title(id, title)` 更新运行时标题并返回成功
+或 fail-closed。`native.close_window(id)`、`focus_window(id)`、
 `window_count()`、`window_exists(id)` 和显式 `quit()` 管理生命周期。
 `native.run(title,w,h,view)` 保留为兼容包装，严格等价于一个 id 0 的 window spec。
 

@@ -2423,6 +2423,21 @@ int nu_select_window(int id) {
 const char *nu_window_title(int id) {
     return nu_window_exists(id) ? g_windows[id].title : "";
 }
+int nu_window_set_title(int id, const char *title) {
+    if (!nu_window_exists(id) || !nax_select_slot(id)) return 0;
+    snprintf(g_windows[id].title, sizeof(g_windows[id].title), "%s",
+             title ? title : "");
+    if (g_use_gtk && g_gtk_window && gtk_window_set_title) {
+        gtk_window_set_title(g_gtk_window, g_windows[id].title);
+        return 1;
+    }
+    if (id == 0 && g_dpy && g_win) {
+        XStoreName(g_dpy, g_win, g_windows[id].title);
+        XFlush(g_dpy);
+        return 1;
+    }
+    return 0;
+}
 int nu_window_width(int id) {
     if (!nu_window_exists(id) || !nax_select_slot(id)) return 0;
     if (g_use_gtk && g_gtk_window && gtk_widget_get_allocated_width) {
