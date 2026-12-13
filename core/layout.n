@@ -2093,6 +2093,10 @@ fn node_t.measure(*self, int avail):size_t {
 }
 
 fn node_t.measure_content(*self, int inner_avail, int pad_x, int pad_y):size_t {
+    var descriptor = widget_desc(self.kind)
+    if descriptor.registered {
+        return (*self).measure_text_content(inner_avail, pad_x, pad_y)
+    }
     match self.kind {
         kind_t.TEXT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
         kind_t.RICH_TEXT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
@@ -4028,6 +4032,10 @@ fn node_t.arrange_toast_stack(self, string path, int x, int y, int w, int h):box
 }
 
 fn node_t.arrange_dispatch(self, string path, int x, int y, int w, int h):box_t {
+    var descriptor = widget_desc(self.kind)
+    if descriptor.registered {
+        return box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
+    }
     if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD || self.kind == kind_t.RADIO_GROUP {
         return self.arrange_column(path, x, y, w, h)
     } else if self.kind == kind_t.ROW {
@@ -4724,6 +4732,10 @@ fn node_t.is_hit_target(self):bool {
     if !self.open && (self.kind == kind_t.MODAL || self.kind == kind_t.TOAST) {
         return false
     }
+    var descriptor = widget_desc(self.kind)
+    if descriptor.registered {
+        return descriptor.hit_target
+    }
     return self.clicks.len() > 0 || self.changes.len() > 0 || self.scrolls.len() > 0 ||
            self.scroll_x_events.len() > 0 ||
            self.selects.len() > 0 || self.row_clicks.len() > 0 || self.ranges.len() > 0 ||
@@ -4732,10 +4744,8 @@ fn node_t.is_hit_target(self):bool {
            self.pointer_moves.len() > 0 || self.pointer_downs.len() > 0 ||
            self.pointer_ups.len() > 0 || self.pointer_cancels.len() > 0 ||
            self.wheels.len() > 0 || self.tooltip_text.len() > 0 ||
-           self.style.scroll || self.style.scroll_x_enabled || self.kind == kind_t.INPUT ||
-           self.kind == kind_t.RICH_EDITOR ||
-           self.kind == kind_t.BUTTON || self.kind == kind_t.PRIMARY_BUTTON ||
-           self.kind == kind_t.CHECKBOX || self.kind == kind_t.PROGRESS ||
+           self.style.scroll || self.style.scroll_x_enabled ||
+           self.kind == kind_t.RICH_EDITOR || self.kind == kind_t.PROGRESS ||
            self.kind == kind_t.RADIO || self.kind == kind_t.RADIO_GROUP ||
            self.kind == kind_t.SWITCH || self.kind == kind_t.SLIDER ||
            self.kind == kind_t.SELECT || self.kind == kind_t.TREE ||
@@ -4835,6 +4845,7 @@ fn node_t.collect_hits_at(self, box_t b, clip_t clip, [int] parent_transform,
         child_clip_h = overlap_h(local_clip_y, local_clip_h, b.y, content_h)
         child_quads = append_clip_quad(self_quads, transform, b.x, b.y, content_w, content_h)
     }
+    var descriptor = widget_desc(self.kind)
     if self.is_hit_target() {
         var hx = b.x
         var hy = b.y
@@ -4869,16 +4880,13 @@ fn node_t.collect_hits_at(self, box_t b, clip_t clip, [int] parent_transform,
                            self.kind == kind_t.SEGMENTED_ITEM || self.kind == kind_t.STEPPER_BUTTON ||
                            self.kind == kind_t.RATING_STAR || self.kind == kind_t.STEPPER ||
                            self.kind == kind_t.RATING,
-                editable: self.kind == kind_t.INPUT || self.kind == kind_t.RICH_EDITOR,
+                editable: descriptor.editable || self.kind == kind_t.RICH_EDITOR,
                 scrollable: scroll_active &&
                             (scrolls_any(self) || self.scrolls.len() > 0 ||
                              self.scroll_x_events.len() > 0),
                 focusable: !self.disabled &&
-                           (self.kind == kind_t.INPUT ||
+                           (descriptor.focusable ||
                             self.kind == kind_t.RICH_EDITOR ||
-                            self.kind == kind_t.BUTTON ||
-                            self.kind == kind_t.PRIMARY_BUTTON ||
-                            self.kind == kind_t.CHECKBOX ||
                             self.kind == kind_t.PROGRESS ||
                             (self.kind == kind_t.RADIO && self.tab_stop) ||
                             self.kind == kind_t.SWITCH ||
