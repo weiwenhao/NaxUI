@@ -310,11 +310,11 @@ $monitorProbeExe = Join-Path (Join-Path $Root $OutDir) 'monitor_probe.exe'
 Write-Host "== link monitor probe example =="
 $monitorProbeResult = Invoke-NaxBuild @(
     'build', '--target', 'windows_amd64', '-o', $monitorProbeExe, '--verbose',
-    '--ldflags', $ldflags, 'examples/monitor_probe/monitor_probe.n'
+    '--ldflags', $ldflags, 'examples/monitor_probe_windows/monitor_probe_windows.n'
 )
 if ($monitorProbeResult.ExitCode -ne 0) {
     $monitorProbeResult.Output | Write-Host
-    throw 'nax build failed for examples/monitor_probe/monitor_probe.n'
+    throw 'nax build failed for examples/monitor_probe_windows/monitor_probe_windows.n'
 }
 Copy-Item -LiteralPath $monitorProbeExe -Destination (Join-Path $runDir 'monitor_probe.exe') -Force
 Write-Host ("built {0} ({1} bytes)" -f $monitorProbeExe, (Get-Item -LiteralPath $monitorProbeExe).Length)

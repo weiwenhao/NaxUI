@@ -1,0 +1,7 @@
+date=2026-12-13T17:50:34Z
+base=eafb1452aaf9dbf52e451f13da306efae4350e76
+HOST_MATH_BUILD_RC=0
+win_dpi_smoke: all DPI math checks passed
+HOST_MATH_RUN_RC=0
+WINDOWS_MATH_BUILD_RC=0
+/tmp/win_dpi_smoke.exe: PE32+ executable (console) x86-64, for MS Windows, 7 sections

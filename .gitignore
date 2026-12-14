@@ -66,6 +66,7 @@ __pycache__/
 !/docs/evidence/linux-transform/**/*.log
 !/docs/evidence/production-readiness-*/**/*.log
 !/docs/evidence/web-event-propagation-*/**/*.log
+!/docs/evidence/windows-dpi-*/**/*.log
 
 # Keep evidence reviewable without committing multi-megabyte raw captures,
 # runtime caches, duplicate trees, or chatty debug traces.

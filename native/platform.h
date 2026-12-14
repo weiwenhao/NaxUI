@@ -71,8 +71,8 @@ int nu_window_set_borderless(int id, int borderless);
 int nu_window_borderless(int id);
 
 // Monitor and DPI enumeration. Coordinates use a top-left origin. GTK and
-// Cocoa currently report logical/application points; the DPI-aware Win32 path
-// reports physical pixels until per-monitor V2 conversion is implemented.
+// Cocoa report logical/application points; the per-monitor DPI-aware Win32
+// path reports physical pixels and exposes the exact DPI separately.
 // `scale_milli` is the platform scale factor times 1000 (1000 = 1x, 1500 =
 // 1.5x, 2000 = 2x). Work areas exclude reserved desktop UI where the platform
 // exposes it. A backend that cannot enumerate monitors returns 0 from
@@ -92,6 +92,10 @@ int nu_monitor_work_height(int index);
 int nu_monitor_scale_milli(int index);
 int nu_window_monitor(int id);
 int nu_window_scale_milli(int id);
+#if defined(_WIN32)
+int nu_monitor_dpi(int index);
+int nu_window_dpi(int id);
+#endif
 
 int nu_event_window(void);
 int nu_event_key(void);

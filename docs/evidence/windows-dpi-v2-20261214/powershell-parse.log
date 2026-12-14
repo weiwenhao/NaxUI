@@ -1,0 +1,7 @@
+date=2026-12-13T17:59:44Z
+base=eafb1452aaf9dbf52e451f13da306efae4350e76
+command=pwsh Parser::ParseFile scripts/build-native.ps1 tests/smoke/desktop_windows_smoke.ps1
+pwsh=7.4.6
+scripts/build-native.ps1: parse OK
+tests/smoke/desktop_windows_smoke.ps1: parse OK
+POWERSHELL_PARSE_RC=0

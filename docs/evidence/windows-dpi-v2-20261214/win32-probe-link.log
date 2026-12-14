@@ -1,0 +1,128 @@
+date=2026-12-13T18:00:27Z
+base=eafb1452aaf9dbf52e451f13da306efae4350e76
+nax=nax v0.7.4 - release build 2026-12-14
+1797185335204 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1342: NAX_ROOT: /tmp/nax-src-patched
+1797185335243 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1343: BUILD_OS: windows
+1797185335251 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1344: BUILD_ARCH: amd64
+1797185335255 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1345: BUILD_OUTPUT_NAME: monitor_probe_windows.exe
+1797185335258 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1346: BUILD_OUTPUT_DIR: /tmp
+1797185335262 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1347: BUILD_OUTPUT: /tmp/monitor_probe_windows.exe
+1797185335266 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1348: WORK_DIR: /tmp/naxui-windows-dpi-v2
+1797185335269 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1349: BASE_NS: naxui-windows-dpi-v2
+1797185335273 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1350: TERM_DIR: /tmp/nax-build.slWAYF
+1797185335278 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1351: BUILD_ENTRY: examples/monitor_probe_windows/monitor_probe_windows.n
+1797185335282 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1352: SOURCE_PATH: /tmp/naxui-windows-dpi-v2/examples/monitor_probe_windows/monitor_probe_windows.n
+1797185270928 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/builtin.n
+1797185271151 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.builtin.n.o.obj
+
+1797185271167 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/builtin.x
+1797185271227 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.builtin.x.o.obj
+
+1797185271239 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/chan.n
+1797185271336 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.chan.n.o.obj
+
+1797185271343 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/constraints.n
+1797185271375 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.constraints.n.o.obj
+
+1797185271381 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/coroutine.n
+1797185271411 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.coroutine.n.o.obj
+
+1797185271417 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/coroutine.x
+1797185271452 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.coroutine.x.o.obj
+
+1797185271457 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/error.n
+1797185271485 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.error.n.o.obj
+
+1797185271491 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/map.n
+1797185271760 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.map.n.o.obj
+
+1797185271771 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/set.n
+1797185272013 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.set.n.o.obj
+
+1797185272018 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/string.n
+1797185272057 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.string.n.o.obj
+
+1797185272060 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/string.x
+1797185272234 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.string.x.o.obj
+
+1797185272239 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/vec.n
+1797185281375 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.vec.n.o.obj
+
+1797185281387 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/builtin/vec.x
+1797185315115 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/std.builtin.vec.x.o.obj
+
+1797185315132 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/naxui-windows-dpi-v2/examples/monitor_probe_windows/monitor_probe_windows.n
+1797185326766 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_475462e269c16100.examples.monitor_probe_windows.n.o.obj
+
+1797185326783 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/co/co.n
+1797185326830 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_a61002ff162b7269.n.o.obj
+
+1797185326834 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/co/utils.n
+1797185326863 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_a61002ff162b7269.utils.n.o.obj
+
+1797185326867 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/runtime/runtime.n
+1797185326901 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_afc66b02fde73d29.n.o.obj
+
+1797185326908 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/libc/libc.x
+1797185326971 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_62ed3d14a2940717.n.o.obj
+
+1797185326975 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/strings/strings.n
+1797185337195 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_df0fa13e284f45c3.n.o.obj
+
+1797185337210 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/allocator/types.x
+1797185337267 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_2118755c2d614170.types.n.o.obj
+
+1797185337270 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/reflect/reflect.n
+1797185338370 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_54b40f71e25499f4.n.o.obj
+
+1797185338377 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/fmt/fmt.n
+1797185348642 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_3eeebb729d54aa7a.n.o.obj
+
+1797185348672 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/naxui-windows-dpi-v2/core/svg.n
+1797185890237 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_475462e269c16100.core.n.o.obj
+
+1797185890286 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/naxui-windows-dpi-v2/native/native.n
+1797185886326 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_475462e269c16100.native.n.o.obj
+
+1797185886349 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/libc/cross.windows.x
+1797185886576 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_62ed3d14a2940717.cross.n.o.obj
+
+1797185886588 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/syscall/syscall.windows_amd64.n
+1797185888843 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_bb3ddd94b1c21dd4.n.o.obj
+
+1797185888852 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/unsafe/unsafe.n
+1797185890005 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_96207f549e4b02a5.n.o.obj
+
+1797185890013 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/fmt/utils.n
+1797185909436 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_3eeebb729d54aa7a.utils.n.o.obj
+
+1797185909451 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/fs/fs.n
+1797185909952 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_a605e6ff1622ee50.n.o.obj
+
+1797185909957 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/os/os.windows_amd64.n
+1797185913943 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_a61cf6ff1635e861.n.o.obj
+
+1797185913956 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/naxui-windows-dpi-v2/desktop/desktop.n
+1797184934639 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_475462e269c16100.desktop.n.o.obj
+
+1797184934655 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/naxui-windows-dpi-v2/native/model/model.n
+1797184936080 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_475462e269c16100.native.model.n.o.obj
+
+1797184936100 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/io/io.n
+1797184936380 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_a63202ff164858cf.n.o.obj
+
+1797184936384 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/nax-src-patched/std/path/path.n
+1797184939658 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_9c7b296dbdcd0260.n.o.obj
+
+1797184939668 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1375: [build_assembler] module=/tmp/naxui-windows-dpi-v2/desktop/model/model.n
+1797184978700 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:656:  --> assembler: /tmp/nax-build.slWAYF/__pkg_475462e269c16100.desktop.model.n.o.obj
+
+1797185003132 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/./src/binary/linker.h:230: [collect_fndef_list] count=1495, size_with_bits=95680
+1797185082362 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/./src/binary/linker.h:270: [collect_symdef_list] count=904, size=28928
+1797185168847 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:500:  --> assembler: /tmp/nax-build.slWAYF/custom_links.n.obj
+
+1797185408258 DEBUG /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:872: internal COFF linker output --> /tmp/monitor_probe_windows.exe
+1797185408333 INFO  /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/build.c:1643: verbose mode: keeping temporary directory: /tmp/nax-build.slWAYF
+PROBE_LINK_RC=0
+/tmp/monitor_probe_windows.exe: PE32+ executable (console) x86-64, for MS Windows, 12 sections
+6b5dfd6b6de5eca89e59ba9299840a7009309c45b72d8dede9f9d958116f5476  /tmp/monitor_probe_windows.exe

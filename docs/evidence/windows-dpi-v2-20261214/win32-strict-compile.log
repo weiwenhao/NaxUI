@@ -1,0 +1,6 @@
+date=2026-12-13T18:00:18Z
+base=eafb1452aaf9dbf52e451f13da306efae4350e76
+host=Linux 6.8.0-147-generic x86_64
+zig=0.14.1
+WIN32_STRICT_RC=0
+/tmp/win32-strict.obj: Intel amd64 COFF object file, not stripped, 11 sections, symbol offset=0xa9a56, 642 symbols, 1st section name ".text"

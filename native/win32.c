@@ -37,6 +37,7 @@
 #include "image.h"
 #include "platform.h"
 #include "transform.h"
+#include "win32_dpi.h"
 #include "windows_text.h"
 
 #define NU_EVENT_MAX_TEXT 1024
@@ -80,6 +81,19 @@
 #define NU_STATE_EXPANDED 0x00000400
 #define NU_STATE_COLLAPSED 0x00000800
 #define NU_STATE_FOCUSABLE 0x00100000
+
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
+#ifndef WM_DPICHANGED_BEFOREPARENT
+#define WM_DPICHANGED_BEFOREPARENT 0x02E2
+#endif
+#ifndef WM_DPICHANGED_AFTERPARENT
+#define WM_DPICHANGED_AFTERPARENT 0x02E3
+#endif
+
+#define NU_DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 ((HANDLE) (INT_PTR) -4)
+#define NU_PROCESS_PER_MONITOR_DPI_AWARE 2
 
 static const GUID NU_IID_ID3D11Texture2D =
     {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
@@ -162,6 +176,7 @@ typedef struct {
     int mouse_tracking;
     int borderless;
     int fullscreen;
+    int dpi;
     int fullscreen_restore_valid;
     WINDOWPLACEMENT fullscreen_restore;
     wchar_t base_title[512];
@@ -236,6 +251,182 @@ static HWND nui_focus_hwnd(void) {
         return g_windows[g_active_window].hwnd;
     }
     return NULL;
+}
+
+typedef BOOL (WINAPI *PFN_SetProcessDpiAwarenessContext)(HANDLE);
+typedef HRESULT (WINAPI *PFN_SetProcessDpiAwareness)(int);
+typedef HRESULT (WINAPI *PFN_GetProcessDpiAwareness)(HANDLE, int *);
+typedef UINT (WINAPI *PFN_GetDpiForWindow)(HWND);
+typedef HRESULT (WINAPI *PFN_GetDpiForMonitor)(HMONITOR, int, UINT *, UINT *);
+typedef BOOL (WINAPI *PFN_AdjustWindowRectExForDpi)(LPRECT, DWORD, BOOL,
+                                                    DWORD, UINT);
+typedef BOOL (WINAPI *PFN_EnableNonClientDpiScaling)(HWND);
+
+static PFN_GetDpiForMonitor g_get_dpi_for_monitor;
+static PFN_GetDpiForWindow g_get_dpi_for_window;
+static PFN_AdjustWindowRectExForDpi g_adjust_window_rect_ex_for_dpi;
+static PFN_EnableNonClientDpiScaling g_enable_nonclient_dpi_scaling;
+static int g_dpi_api_loaded;
+static int g_dpi_awareness_mode;
+static int g_system_dpi;
+
+// NaxUI never imports the per-monitor DPI entry points directly: the process
+// must still start on Windows 7, where User32/Shcore do not export them.
+static void nui_load_dpi_api(void) {
+    HMODULE user32;
+    HMODULE shcore;
+    HDC screen_dc;
+    if (g_dpi_api_loaded) return;
+    g_dpi_api_loaded = 1;
+    user32 = GetModuleHandleW(L"user32.dll");
+    if (user32) {
+        PFN_SetProcessDpiAwarenessContext set_context =
+            (PFN_SetProcessDpiAwarenessContext) (void *) GetProcAddress(
+                user32, "SetProcessDpiAwarenessContext");
+        g_get_dpi_for_window = (PFN_GetDpiForWindow) (void *) GetProcAddress(
+            user32, "GetDpiForWindow");
+        g_adjust_window_rect_ex_for_dpi =
+            (PFN_AdjustWindowRectExForDpi) (void *) GetProcAddress(
+                user32, "AdjustWindowRectExForDpi");
+        g_enable_nonclient_dpi_scaling =
+            (PFN_EnableNonClientDpiScaling) (void *) GetProcAddress(
+                user32, "EnableNonClientDpiScaling");
+        if (set_context &&
+            set_context(NU_DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
+            g_dpi_awareness_mode = 3;
+        }
+    }
+    shcore = LoadLibraryW(L"Shcore.dll");
+    if (shcore) {
+        PFN_GetDpiForMonitor get_monitor = (PFN_GetDpiForMonitor) (void *)
+            GetProcAddress(shcore, "GetDpiForMonitor");
+        PFN_SetProcessDpiAwareness set_awareness =
+            (PFN_SetProcessDpiAwareness) (void *) GetProcAddress(
+                shcore, "SetProcessDpiAwareness");
+        PFN_GetProcessDpiAwareness get_awareness =
+            (PFN_GetProcessDpiAwareness) (void *) GetProcAddress(
+                shcore, "GetProcessDpiAwareness");
+        g_get_dpi_for_monitor = get_monitor;
+        if (g_dpi_awareness_mode == 0 && set_awareness &&
+            SUCCEEDED(set_awareness(NU_PROCESS_PER_MONITOR_DPI_AWARE))) {
+            g_dpi_awareness_mode = 2;
+        }
+        if (g_dpi_awareness_mode == 0 && get_awareness) {
+            int awareness = 0;
+            if (SUCCEEDED(get_awareness(NULL, &awareness))) {
+                if (awareness == NU_PROCESS_PER_MONITOR_DPI_AWARE) {
+                    g_dpi_awareness_mode = 2;
+                } else if (awareness == 1) {
+                    g_dpi_awareness_mode = 1;
+                }
+            }
+        }
+    }
+    if (g_dpi_awareness_mode == 0 && SetProcessDPIAware()) {
+        g_dpi_awareness_mode = 1;
+    }
+    screen_dc = GetDC(NULL);
+    if (screen_dc) {
+        int dpi = GetDeviceCaps(screen_dc, LOGPIXELSX);
+        if (dpi > 0) g_system_dpi = dpi;
+        ReleaseDC(NULL, screen_dc);
+    }
+}
+
+static int nui_dpi_scale_fixed(int dpi) {
+    return naxui_dpi_div_round(dpi, 1000000, NAXUI_DPI_BASE);
+}
+
+static int nui_render_dpi(void) {
+    nu_win32_window_t *window;
+    if (g_snapshot) return NAXUI_DPI_BASE;
+    window = nui_active_window();
+    if (window->dpi > 0) return window->dpi;
+    if (window->hwnd) {
+        nui_load_dpi_api();
+        if (g_get_dpi_for_window) {
+            UINT dpi = g_get_dpi_for_window(window->hwnd);
+            if (dpi > 0) return (int) dpi;
+        }
+    }
+    return NAXUI_DPI_BASE;
+}
+
+static int nui_render_scale_fixed(void) {
+    if (g_snapshot) return 1000000;
+    return nui_dpi_scale_fixed(nui_render_dpi());
+}
+
+static int nui_monitor_dpi_for_handle(HMONITOR handle, int fallback) {
+    nui_load_dpi_api();
+    if (handle && g_get_dpi_for_monitor) {
+        UINT dpi_x = (UINT) (fallback > 0 ? fallback : NAXUI_DPI_BASE);
+        UINT dpi_y = dpi_x;
+        if (SUCCEEDED(g_get_dpi_for_monitor(handle, 0 /* MDT_EFFECTIVE_DPI */,
+                                            &dpi_x, &dpi_y)) &&
+            dpi_x > 0) {
+            return (int) dpi_x;
+        }
+    }
+    if ((fallback <= 0 || fallback == NAXUI_DPI_BASE) && g_system_dpi > 0) {
+        return g_system_dpi;
+    }
+    return fallback > 0 ? fallback : NAXUI_DPI_BASE;
+}
+
+static int nui_dpi_for_window(HWND hwnd, int fallback) {
+    HMONITOR monitor;
+    nui_load_dpi_api();
+    if (hwnd && g_get_dpi_for_window) {
+        UINT dpi = g_get_dpi_for_window(hwnd);
+        if (dpi > 0) return (int) dpi;
+    }
+    monitor = hwnd ? MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) : NULL;
+    return nui_monitor_dpi_for_handle(monitor, fallback);
+}
+
+static int nui_primary_monitor_dpi(void) {
+    POINT origin;
+    HMONITOR monitor;
+    origin.x = 0;
+    origin.y = 0;
+    monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+    return nui_monitor_dpi_for_handle(monitor, NAXUI_DPI_BASE);
+}
+
+static void nui_adjust_window_rect_for_dpi(RECT *rect, DWORD style, int dpi) {
+    RECT adjusted;
+    if (!rect) return;
+    if (dpi <= 0) dpi = NAXUI_DPI_BASE;
+    nui_load_dpi_api();
+    if (g_adjust_window_rect_ex_for_dpi) {
+        adjusted = *rect;
+        if (g_adjust_window_rect_ex_for_dpi(&adjusted, style, FALSE, 0,
+                                            (UINT) dpi)) {
+            *rect = adjusted;
+            return;
+        }
+    }
+    AdjustWindowRectEx(rect, style, FALSE, 0);
+}
+
+static void nui_logical_point_to_physical(int x, int y, int dpi,
+                                          int *out_x, int *out_y) {
+    if (out_x) *out_x = naxui_dpi_logical_to_physical(x, dpi);
+    if (out_y) *out_y = naxui_dpi_logical_to_physical(y, dpi);
+}
+
+static void nui_logical_rect_to_physical(int x, int y, int width, int height,
+                                         int dpi, int *out_x, int *out_y,
+                                         int *out_w, int *out_h) {
+    int left = naxui_dpi_logical_to_physical(x, dpi);
+    int top = naxui_dpi_logical_to_physical(y, dpi);
+    int right = naxui_dpi_logical_to_physical(x + width, dpi);
+    int bottom = naxui_dpi_logical_to_physical(y + height, dpi);
+    if (out_x) *out_x = left;
+    if (out_y) *out_y = top;
+    if (out_w) *out_w = right - left;
+    if (out_h) *out_h = bottom - top;
 }
 
 static int nui_focus_window_id(void) {
@@ -681,7 +872,15 @@ static RECT full_clip(const nu_dib_t *dib) {
 }
 
 static naxui_affine_t current_transform(void) {
-    if (g_ctm_depth <= 0) return naxui_affine_identity();
+    if (g_ctm_depth <= 0) {
+        naxui_affine_t base = naxui_affine_identity();
+        int scale = nui_render_scale_fixed();
+        if (scale != 1000000) {
+            base.a = scale;
+            base.d = scale;
+        }
+        return base;
+    }
     return g_ctm[g_ctm_depth - 1];
 }
 
@@ -1759,7 +1958,11 @@ int nu_desktop_set_menu(int menu_kind, const char *model) {
 }
 
 int nu_desktop_popup_context_menu(int x, int y) {
-    return nui_show_context_menu(x, y);
+    int physical_x;
+    int physical_y;
+    nui_logical_point_to_physical(x, y, nui_render_dpi(), &physical_x,
+                                  &physical_y);
+    return nui_show_context_menu(physical_x, physical_y);
 }
 
 const char *nu_desktop_last_path(void) {
@@ -2553,13 +2756,17 @@ static void ime_update_spot(void) {
     COMPOSITIONFORM composition;
     CANDIDATEFORM candidate;
     RECT client;
+    int physical_x;
+    int physical_y;
     imm_load();
     if (!g_hwnd || !g_ime_spot_valid || !g_imm_get_context ||
         !g_imm_release_context) return;
     context = g_imm_get_context(g_hwnd);
     if (!context) return;
-    point.x = g_ime_spot_x;
-    point.y = g_ime_spot_y;
+    nui_logical_point_to_physical(g_ime_spot_x, g_ime_spot_y,
+                                  nui_render_dpi(), &physical_x, &physical_y);
+    point.x = physical_x;
+    point.y = physical_y;
     ClientToScreen(g_hwnd, &point);
     memset(&composition, 0, sizeof(composition));
     composition.dwStyle = CFS_POINT;
@@ -3778,12 +3985,9 @@ static HRESULT STDMETHODCALLTYPE acc_navigate(
 
 static HRESULT STDMETHODCALLTYPE acc_hitTest(
         IAccessible *This, LONG x, LONG y, VARIANT *child) {
-    POINT point;
     RECT rect;
     (void) This;
     if (!child) return E_POINTER;
-    point.x = x;
-    point.y = y;
     if (g_hwnd && GetWindowRect(g_hwnd, &rect) &&
         x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) {
         child->vt = VT_I4;
@@ -4482,6 +4686,10 @@ static HRESULT STDMETHODCALLTYPE uia_fragment_get_BoundingRectangle(
         ReleaseSRWLockShared(&g_a11y_lock);
         if (!node) return S_FALSE;
     }
+    if (!object->is_root) {
+        nui_logical_rect_to_physical(x, y, w, h, nui_render_dpi(),
+                                     &x, &y, &w, &h);
+    }
     origin.x = x;
     origin.y = y;
     if (g_hwnd && ClientToScreen(g_hwnd, &origin)) {
@@ -4507,9 +4715,13 @@ static HRESULT STDMETHODCALLTYPE uia_fragment_GetEmbeddedFragmentRoots(
 static void uia_click_node(const nu_a11y_node_t *node) {
     int x;
     int y;
+    int w;
+    int h;
     if (!g_hwnd || !node) return;
-    x = node->x + node->w / 2;
-    y = node->y + node->h / 2;
+    nui_logical_rect_to_physical(node->x, node->y, node->w, node->h,
+                                 nui_render_dpi(), &x, &y, &w, &h);
+    x += w / 2;
+    y += h / 2;
     PostMessageW(g_hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
     PostMessageW(g_hwnd, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
 }
@@ -4556,6 +4768,8 @@ static HRESULT STDMETHODCALLTYPE uia_fragment_root_ElementProviderFromPoint(
         void *This, double x, double y, void **out) {
     nu_uia_t *object = UIA_FROM_THIS(fragment_root);
     POINT point;
+    int logical_x;
+    int logical_y;
     char best[256];
     nu_uia_t *provider;
     (void) object;
@@ -4564,9 +4778,12 @@ static HRESULT STDMETHODCALLTYPE uia_fragment_root_ElementProviderFromPoint(
     point.x = (LONG) x;
     point.y = (LONG) y;
     if (!g_hwnd || !ScreenToClient(g_hwnd, &point)) return S_FALSE;
+    logical_x = naxui_dpi_physical_to_logical((int) point.x, nui_render_dpi());
+    logical_y = naxui_dpi_physical_to_logical((int) point.y, nui_render_dpi());
     AcquireSRWLockShared(&g_a11y_lock);
     snprintf(best, sizeof(best), "%s", "0");
-    uia_hit_walk_locked(&g_a11y_tree, "0", point.x, point.y, best, sizeof(best));
+    uia_hit_walk_locked(&g_a11y_tree, "0", logical_x, logical_y, best,
+                        sizeof(best));
     ReleaseSRWLockShared(&g_a11y_lock);
     provider = uia_provider_for_path(best);
     if (!provider) return E_OUTOFMEMORY;
@@ -5096,10 +5313,16 @@ static HRESULT STDMETHODCALLTYPE uia_text_range_GetBoundingRectangles(
     length = node ? utf8_text_utf16_length(node->value) : 0;
     whole = node && range->start <= 0 && range->end >= length;
     if (whole) {
-        rect[0] = (double) node->x;
-        rect[1] = (double) node->y;
-        rect[2] = (double) node->w;
-        rect[3] = (double) node->h;
+        int x;
+        int y;
+        int w;
+        int h;
+        nui_logical_rect_to_physical(node->x, node->y, node->w, node->h,
+                                     nui_render_dpi(), &x, &y, &w, &h);
+        rect[0] = (double) x;
+        rect[1] = (double) y;
+        rect[2] = (double) w;
+        rect[3] = (double) h;
     }
     ReleaseSRWLockShared(&g_a11y_lock);
     if (!whole) {
@@ -5936,6 +6159,66 @@ static void paint_dib_to_dc(HDC dc, int width, int height) {
     BitBlt(dc, 0, 0, copy_w, copy_h, g_back.dc, 0, 0, SRCCOPY);
 }
 
+static int nui_window_dpi_value(nu_win32_window_t *window) {
+    if (!window) return NAXUI_DPI_BASE;
+    if (window->dpi <= 0) {
+        window->dpi = nui_dpi_for_window(window->hwnd, NAXUI_DPI_BASE);
+    }
+    return window->dpi;
+}
+
+static int nui_refresh_client_metrics(nu_win32_window_t *window) {
+    RECT client;
+    int physical_w;
+    int physical_h;
+    int dpi;
+    int logical_w;
+    int logical_h;
+    int changed;
+    if (!window || !window->hwnd || !GetClientRect(window->hwnd, &client)) {
+        return 0;
+    }
+    physical_w = rect_width(&client);
+    physical_h = rect_height(&client);
+    if (physical_w < 1 || physical_h < 1) return 0;
+    dpi = nui_window_dpi_value(window);
+    logical_w = naxui_dpi_physical_to_logical(physical_w, dpi);
+    logical_h = naxui_dpi_physical_to_logical(physical_h, dpi);
+    changed = window->width != logical_w || window->height != logical_h;
+    window->width = logical_w;
+    window->height = logical_h;
+    dib_resize(&window->back, physical_w, physical_h);
+    clip_reset();
+    return changed;
+}
+
+static void nui_handle_dpi_changed(nu_win32_window_t *window, int dpi,
+                                   const RECT *suggested) {
+    int changed;
+    if (!window || !window->hwnd) return;
+    if (dpi <= 0) dpi = nui_dpi_for_window(window->hwnd, window->dpi);
+    window->dpi = dpi > 0 ? dpi : NAXUI_DPI_BASE;
+    if (suggested) {
+        SetWindowPos(window->hwnd, NULL, suggested->left, suggested->top,
+                     suggested->right - suggested->left,
+                     suggested->bottom - suggested->top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    changed = nui_refresh_client_metrics(window);
+    if (changed && window->width > 0 && window->height > 0) {
+        event_push_resize(window->id, window->width, window->height);
+    }
+    InvalidateRect(window->hwnd, NULL, FALSE);
+}
+
+static void nui_physical_client_to_logical(nu_win32_window_t *window,
+                                           int physical_x, int physical_y,
+                                           int *out_x, int *out_y) {
+    int dpi = nui_window_dpi_value(window);
+    if (out_x) *out_x = naxui_dpi_physical_to_logical(physical_x, dpi);
+    if (out_y) *out_y = naxui_dpi_physical_to_logical(physical_y, dpi);
+}
+
 static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
                                        WPARAM wparam, LPARAM lparam) {
     nu_win32_window_t *window;
@@ -5952,6 +6235,10 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
         window->hwnd = hwnd;
         g_active_window = window_id;
         g_focus_window = window_id;
+        nui_load_dpi_api();
+        if (g_enable_nonclient_dpi_scaling) {
+            g_enable_nonclient_dpi_scaling(hwnd);
+        }
     } else {
         window = nui_window_for_hwnd(hwnd);
         if (!window) return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -5963,32 +6250,43 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             MINMAXINFO *info = (MINMAXINFO *) lparam;
             DWORD style = (DWORD) GetWindowLongPtrW(hwnd, GWL_STYLE);
             RECT minimum;
+            int dpi = nui_dpi_for_window(hwnd, window->dpi);
             DefWindowProcW(hwnd, WM_GETMINMAXINFO, wparam, lparam);
             if (info) {
                 minimum.left = 0;
                 minimum.top = 0;
-                minimum.right = 240;
-                minimum.bottom = 200;
-                AdjustWindowRectEx(&minimum, style, FALSE, 0);
+                minimum.right = naxui_dpi_logical_to_physical(240, dpi);
+                minimum.bottom = naxui_dpi_logical_to_physical(200, dpi);
+                nui_adjust_window_rect_for_dpi(&minimum, style, dpi);
                 info->ptMinTrackSize.x = minimum.right - minimum.left;
                 info->ptMinTrackSize.y = minimum.bottom - minimum.top;
             }
             return 0;
         }
         case WM_SIZE: {
-            int width = (int) LOWORD(lparam);
-            int height = (int) HIWORD(lparam);
-            if (width < 1 || height < 1) {
-                window->width = width;
-                window->height = height;
+            int physical_w = (int) LOWORD(lparam);
+            int physical_h = (int) HIWORD(lparam);
+            if (physical_w < 1 || physical_h < 1) {
+                window->width = 0;
+                window->height = 0;
                 return 0;
             }
-            window->width = width;
-            window->height = height;
-            dib_resize(&window->back, width, height);
-            clip_reset();
-            event_push_resize(window_id, width, height);
+            window->dpi = nui_dpi_for_window(hwnd, window->dpi);
+            nui_refresh_client_metrics(window);
+            event_push_resize(window_id, window->width, window->height);
             InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        }
+        case WM_DPICHANGED: {
+            int dpi = (int) HIWORD(wparam);
+            if (dpi <= 0) dpi = (int) LOWORD(wparam);
+            nui_handle_dpi_changed(window, dpi, (const RECT *) lparam);
+            return 0;
+        }
+        case WM_DPICHANGED_BEFOREPARENT:
+        case WM_DPICHANGED_AFTERPARENT: {
+            int dpi = nui_dpi_for_window(hwnd, window->dpi);
+            nui_handle_dpi_changed(window, dpi, NULL);
             return 0;
         }
         case WM_PAINT: {
@@ -6038,15 +6336,22 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             SetFocus(hwnd);
             SetCapture(hwnd);
             g_focus_window = window_id;
-            event_push_click(window_id, GET_X_LPARAM(lparam),
-                             GET_Y_LPARAM(lparam));
+            {
+                int x;
+                int y;
+                nui_physical_client_to_logical(window, GET_X_LPARAM(lparam),
+                                               GET_Y_LPARAM(lparam), &x, &y);
+                event_push_click(window_id, x, y);
+            }
             return 0;
-        case WM_MOUSEMOVE:
-            event_push_pointer_move(window_id, GET_X_LPARAM(lparam),
-                                    GET_Y_LPARAM(lparam));
+        case WM_MOUSEMOVE: {
+            int x;
+            int y;
+            nui_physical_client_to_logical(window, GET_X_LPARAM(lparam),
+                                           GET_Y_LPARAM(lparam), &x, &y);
+            event_push_pointer_move(window_id, x, y);
             if (wparam & MK_LBUTTON) {
-                event_push_drag(window_id, GET_X_LPARAM(lparam),
-                                GET_Y_LPARAM(lparam));
+                event_push_drag(window_id, x, y);
             }
             if (!window->mouse_tracking) {
                 TRACKMOUSEEVENT tracking;
@@ -6057,15 +6362,20 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
                 if (TrackMouseEvent(&tracking)) window->mouse_tracking = 1;
             }
             return 0;
+        }
         case WM_MOUSELEAVE:
             window->mouse_tracking = 0;
             event_push_pointer_leave(window_id);
             return 0;
-        case WM_LBUTTONUP:
-            event_push_drag_end(window_id, GET_X_LPARAM(lparam),
-                                GET_Y_LPARAM(lparam));
+        case WM_LBUTTONUP: {
+            int x;
+            int y;
+            nui_physical_client_to_logical(window, GET_X_LPARAM(lparam),
+                                           GET_Y_LPARAM(lparam), &x, &y);
+            event_push_drag_end(window_id, x, y);
             if (GetCapture() == hwnd) ReleaseCapture();
             return 0;
+        }
         case WM_CAPTURECHANGED:
             event_push_pointer_blur(window_id);
             return 0;
@@ -6081,27 +6391,33 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             return 0;
         case WM_MOUSEWHEEL: {
             POINT point;
+            int x;
+            int y;
             point.x = GET_X_LPARAM(lparam);
             point.y = GET_Y_LPARAM(lparam);
             ScreenToClient(hwnd, &point);
+            nui_physical_client_to_logical(window, point.x, point.y, &x, &y);
             int delta = (int) (short) HIWORD(wparam);
             int steps = delta / WHEEL_DELTA;
             if (steps == 0 && delta != 0) steps = delta > 0 ? 1 : -1;
             if (GET_KEYSTATE_WPARAM(wparam) & MK_SHIFT)
-                event_push_scroll(window_id, point.x, point.y, 0, steps);
+                event_push_scroll(window_id, x, y, 0, steps);
             else
-                event_push_scroll(window_id, point.x, point.y, steps, 0);
+                event_push_scroll(window_id, x, y, steps, 0);
             return 0;
         }
         case WM_MOUSEHWHEEL: {
             POINT point;
+            int x;
+            int y;
             point.x = GET_X_LPARAM(lparam);
             point.y = GET_Y_LPARAM(lparam);
             ScreenToClient(hwnd, &point);
+            nui_physical_client_to_logical(window, point.x, point.y, &x, &y);
             int delta = (int) (short) HIWORD(wparam);
             int steps = delta / WHEEL_DELTA;
             if (steps == 0 && delta != 0) steps = delta > 0 ? 1 : -1;
-            event_push_scroll(window_id, point.x, point.y, 0, steps);
+            event_push_scroll(window_id, x, y, 0, steps);
             return 0;
         }
         case WM_KEYDOWN: {
@@ -6331,6 +6647,8 @@ int nu_window_open(int id, int width, int height, const char *title) {
     const char *hook_env;
     nu_win32_window_t *window;
     HWND hwnd;
+    int physical_w;
+    int physical_h;
 
     if (id < 0 || id >= NU_MAX_WINDOWS) {
         fprintf(stderr,
@@ -6344,7 +6662,7 @@ int nu_window_open(int id, int width, int height, const char *title) {
 
     hook_env = getenv("NAXUI_TEST_HOOKS");
     g_test_hooks = hook_env && strcmp(hook_env, "1") == 0;
-    SetProcessDPIAware();
+    nui_load_dpi_api();
     imm_load();
     acc_load_modules();
     a11y_ensure_root();
@@ -6355,6 +6673,7 @@ int nu_window_open(int id, int width, int height, const char *title) {
     window->id = id;
     window->width = width;
     window->height = height;
+    window->dpi = nui_primary_monitor_dpi();
     snprintf(window->title, sizeof(window->title), "%s",
              title ? title : "NaxUI");
     backend_env = getenv("NAXUI_WINDOWS_BACKEND");
@@ -6367,9 +6686,12 @@ int nu_window_open(int id, int width, int height, const char *title) {
 
     window_rect.left = 0;
     window_rect.top = 0;
-    window_rect.right = width;
-    window_rect.bottom = height;
-    AdjustWindowRectEx(&window_rect, WS_OVERLAPPEDWINDOW, FALSE, 0);
+    window_rect.right =
+        naxui_dpi_logical_to_physical(width, window->dpi);
+    window_rect.bottom =
+        naxui_dpi_logical_to_physical(height, window->dpi);
+    nui_adjust_window_rect_for_dpi(&window_rect, WS_OVERLAPPEDWINDOW,
+                                   window->dpi);
 
     instance = GetModuleHandleW(NULL);
     g_active_window = id;
@@ -6392,10 +6714,21 @@ int nu_window_open(int id, int width, int height, const char *title) {
     window->hwnd = hwnd;
     window->used = 1;
     clip_reset();
-    dib_resize(&window->back, width, height);
+    window->dpi = nui_dpi_for_window(hwnd, window->dpi);
+    nui_refresh_client_metrics(window);
+    physical_w = window->back.width;
+    physical_h = window->back.height;
+    if (physical_w < 1 || physical_h < 1) {
+        GetClientRect(hwnd, &window_rect);
+        physical_w = rect_width(&window_rect);
+        physical_h = rect_height(&window_rect);
+        if (physical_w < 1) physical_w = window_rect.right;
+        if (physical_h < 1) physical_h = window_rect.bottom;
+        dib_resize(&window->back, physical_w, physical_h);
+    }
 
     if (window->force_backend != 2) {
-        if (d3d_init(hwnd, width, height)) {
+        if (d3d_init(hwnd, physical_w, physical_h)) {
             window->backend_d3d = 1;
         } else {
             if (window->force_backend == 1) {
@@ -6608,9 +6941,13 @@ void nu_clear(int width, int height, int rgb) {
         if (!dib_resize(&g_snap, width, height)) return;
         dib = &g_snap;
     } else {
+        int physical_w = naxui_dpi_logical_to_physical(width,
+                                                       nui_render_dpi());
+        int physical_h = naxui_dpi_logical_to_physical(height,
+                                                       nui_render_dpi());
         if (width > 0 && height > 0 &&
-            (width != dib->width || height != dib->height)) {
-            if (!dib_resize(&g_back, width, height)) return;
+            (physical_w != dib->width || physical_h != dib->height)) {
+            if (!dib_resize(&g_back, physical_w, physical_h)) return;
             dib = &g_back;
         }
     }
@@ -7181,7 +7518,7 @@ static void mask_sample(const nu_dib_t *dib, int sample_w, int sample_h,
 }
 
 static int draw_gdi_text_mask(const char *text, int size, int bold,
-                              int italic, int wide) {
+                              int italic, int wide, int pad) {
     wchar_t wide_text[8192];
     int length;
     HDC dc;
@@ -7197,7 +7534,7 @@ static int draw_gdi_text_mask(const char *text, int size, int bold,
     SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(0, 0, 0));
-    TextOutW(dc, NU_TEXT_MASK_PAD, NU_TEXT_MASK_PAD, wide_text, length);
+    TextOutW(dc, pad, pad, wide_text, length);
     RestoreDC(dc, saved);
     return 1;
 }
@@ -7207,6 +7544,13 @@ static int nui_draw_text_transformed(int x, int y, const char *text, int size,
     nu_dib_t *dib = active_dib();
     naxui_affine_t transform;
     RECT bounds;
+    int dpi;
+    int scale_fixed;
+    double scale;
+    int physical_size;
+    int pad;
+    int origin_x;
+    int origin_y;
     int wide;
     int text_w;
     int ascent = -1;
@@ -7215,13 +7559,23 @@ static int nui_draw_text_transformed(int x, int y, const char *text, int size,
     int mask_h;
     int premultiplied;
     if (!dib || !dib->bits || !text || !*text || size <= 0) return 0;
+    dpi = nui_render_dpi();
+    scale_fixed = nui_render_scale_fixed();
+    scale = (double) scale_fixed / 1000000.0;
+    if (scale <= 0.0) scale = 1.0;
+    physical_size = naxui_dpi_logical_to_physical(size, dpi);
+    if (physical_size < 1) physical_size = 1;
+    pad = naxui_dpi_logical_to_physical(NU_TEXT_MASK_PAD, dpi);
+    if (pad < 1) pad = 1;
+    origin_x = x - NU_TEXT_MASK_PAD;
+    origin_y = y - NU_TEXT_MASK_PAD;
     wide = utf8_has_wide(text);
-    text_w = nu_measure_text_styled(text, size, bold, italic, 0);
+    text_w = nu_measure_text_styled(text, physical_size, bold, italic, 0);
     if (text_w <= 0) return 0;
-    if (!nu_dw_text_metrics(text, size, bold, italic, wide, NULL,
+    if (!nu_dw_text_metrics(text, physical_size, bold, italic, wide, NULL,
                             &ascent, &descent)) {
         HDC dc = metrics_dc();
-        HFONT font = dc ? font_for(size, bold, italic, wide) : NULL;
+        HFONT font = dc ? font_for(physical_size, bold, italic, wide) : NULL;
         if (dc && font) {
             TEXTMETRICW metrics;
             int saved = SaveDC(dc);
@@ -7233,10 +7587,10 @@ static int nui_draw_text_transformed(int x, int y, const char *text, int size,
             RestoreDC(dc, saved);
         }
     }
-    if (ascent < 0) ascent = size;
-    if (descent < 0) descent = size / 3;
-    mask_w = text_w + NU_TEXT_MASK_PAD * 2;
-    mask_h = ascent + descent + NU_TEXT_MASK_PAD * 2;
+    if (ascent < 0) ascent = physical_size;
+    if (descent < 0) descent = physical_size / 3;
+    mask_w = text_w + pad * 2;
+    mask_h = ascent + descent + pad * 2;
     if (mask_w < 1) mask_w = 1;
     if (mask_h < 1) mask_h = 1;
     if (mask_w > 16384 || mask_h > 1024) {
@@ -7253,7 +7607,7 @@ static int nui_draw_text_transformed(int x, int y, const char *text, int size,
     }
     premultiplied = nu_dw_draw_text(
         g_text_scratch.dc, g_text_scratch.width, g_text_scratch.height,
-        NU_TEXT_MASK_PAD, NU_TEXT_MASK_PAD, text, size, bold, italic, wide,
+        pad, pad, text, physical_size, bold, italic, wide,
         rgb, 255, 0, 0, mask_w, mask_h);
     if (premultiplied && !mask_has_alpha(&g_text_scratch, mask_w, mask_h)) {
         premultiplied = 0;
@@ -7264,12 +7618,13 @@ static int nui_draw_text_transformed(int x, int y, const char *text, int size,
                        (size_t) row * (size_t) g_text_scratch.width * 4U,
                    255, (size_t) mask_w * 4U);
         }
-        if (!draw_gdi_text_mask(text, size, bold, italic, wide)) return 0;
+        if (!draw_gdi_text_mask(text, physical_size, bold, italic, wide, pad))
+            return 0;
     }
     transform = current_transform();
     bounds = transformed_local_aabb(
-        (double) x - NU_TEXT_MASK_PAD, (double) y - NU_TEXT_MASK_PAD,
-        (double) mask_w, (double) mask_h, transform);
+        (double) origin_x, (double) origin_y,
+        (double) mask_w / scale, (double) mask_h / scale, transform);
     bounds = intersect_rect(bounds, current_clip());
     bounds = intersect_rect(bounds, full_clip(dib));
     for (int row = bounds.top; row < bounds.bottom; row++) {
@@ -7287,8 +7642,8 @@ static int nui_draw_text_transformed(int x, int y, const char *text, int size,
                                            &local_y)) {
                 continue;
             }
-            u = local_x - ((double) x - NU_TEXT_MASK_PAD);
-            v = local_y - ((double) y - NU_TEXT_MASK_PAD);
+            u = (local_x - (double) origin_x) * scale;
+            v = (local_y - (double) origin_y) * scale;
             if (u < 0.0 || v < 0.0 || u >= (double) mask_w ||
                 v >= (double) mask_h) {
                 continue;
@@ -7502,20 +7857,22 @@ static int nui_win32_apply_frame(nu_win32_window_t *window) {
     DWORD style;
     RECT client;
     RECT outer;
+    int dpi;
     if (!window || !window->used || !window->hwnd) return 0;
     hwnd = window->hwnd;
     style = nui_win32_frame_style(window);
+    dpi = nui_window_dpi_value(window);
     if (!GetClientRect(hwnd, &client)) {
         client.left = 0;
         client.top = 0;
-        client.right = window->width;
-        client.bottom = window->height;
+        client.right = naxui_dpi_logical_to_physical(window->width, dpi);
+        client.bottom = naxui_dpi_logical_to_physical(window->height, dpi);
     }
     outer.left = 0;
     outer.top = 0;
     outer.right = client.right - client.left;
     outer.bottom = client.bottom - client.top;
-    AdjustWindowRectEx(&outer, style, FALSE, 0);
+    nui_adjust_window_rect_for_dpi(&outer, style, dpi);
     SetWindowLongPtrW(hwnd, GWL_STYLE, (LONG_PTR) style);
     return SetWindowPos(hwnd, NULL, 0, 0, outer.right - outer.left,
                         outer.bottom - outer.top,
@@ -7635,6 +7992,8 @@ int nu_window_mode(int id) {
 
 int nu_window_set_position(int id, int x, int y) {
     nu_win32_window_t *window;
+    int physical_x;
+    int physical_y;
     if (id < 0 || id >= NU_MAX_WINDOWS) return 0;
     window = &g_windows[id];
     if (!window->used || !window->hwnd) return 0;
@@ -7645,7 +8004,9 @@ int nu_window_set_position(int id, int x, int y) {
                 id);
         return 0;
     }
-    return SetWindowPos(window->hwnd, NULL, x, y, 0, 0,
+    nui_logical_point_to_physical(x, y, nui_window_dpi_value(window),
+                                  &physical_x, &physical_y);
+    return SetWindowPos(window->hwnd, NULL, physical_x, physical_y, 0, 0,
                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
                ? 1
                : 0;
@@ -7663,7 +8024,8 @@ int nu_window_position_x(int id) {
         return 0;
     }
     if (!GetWindowRect(g_windows[id].hwnd, &rect)) return 0;
-    return rect.left;
+    return naxui_dpi_physical_to_logical((int) rect.left,
+                                         nui_window_dpi_value(&g_windows[id]));
 }
 
 int nu_window_position_y(int id) {
@@ -7673,7 +8035,8 @@ int nu_window_position_y(int id) {
         return 0;
     }
     if (!GetWindowRect(g_windows[id].hwnd, &rect)) return 0;
-    return rect.top;
+    return naxui_dpi_physical_to_logical((int) rect.top,
+                                         nui_window_dpi_value(&g_windows[id]));
 }
 
 int nu_window_set_borderless(int id, int borderless) {
@@ -7710,9 +8073,6 @@ int nu_window_borderless(int id) {
     return g_windows[id].borderless ? 1 : 0;
 }
 
-typedef HRESULT (WINAPI *PFN_GetDpiForMonitor)(HMONITOR, int, UINT *, UINT *);
-typedef UINT (WINAPI *PFN_GetDpiForWindow)(HWND);
-
 typedef struct {
     HMONITOR handle;
     RECT rect;
@@ -7723,32 +8083,11 @@ typedef struct {
 
 static nui_monitor_t g_monitors[NU_MONITOR_MAX];
 static int g_monitor_count;
-static PFN_GetDpiForMonitor g_get_dpi_for_monitor;
-static PFN_GetDpiForWindow g_get_dpi_for_window;
-static int g_dpi_api_loaded;
-
-static void nui_load_dpi_api(void) {
-    HMODULE shcore;
-    HMODULE user32;
-    if (g_dpi_api_loaded) return;
-    g_dpi_api_loaded = 1;
-    shcore = LoadLibraryW(L"Shcore.dll");
-    if (shcore) {
-        g_get_dpi_for_monitor = (PFN_GetDpiForMonitor) (void *) GetProcAddress(
-            shcore, "GetDpiForMonitor");
-    }
-    user32 = GetModuleHandleW(L"user32.dll");
-    if (user32) {
-        g_get_dpi_for_window = (PFN_GetDpiForWindow) (void *) GetProcAddress(
-            user32, "GetDpiForWindow");
-    }
-}
 
 static BOOL CALLBACK nui_monitor_enum_cb(HMONITOR handle, HDC dc,
                                          LPRECT rect, LPARAM data) {
     MONITORINFO info;
     nui_monitor_t *monitor;
-    (void) dc;
     (void) rect;
     (void) data;
     if (!handle || g_monitor_count >= NU_MONITOR_MAX) return FALSE;
@@ -7761,7 +8100,8 @@ static BOOL CALLBACK nui_monitor_enum_cb(HMONITOR handle, HDC dc,
     monitor->rect = info.rcMonitor;
     monitor->work = info.rcWork;
     monitor->primary = (info.dwFlags & MONITORINFOF_PRIMARY) ? 1 : 0;
-    monitor->dpi = 96;
+    monitor->dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : NAXUI_DPI_BASE;
+    if (monitor->dpi <= 0) monitor->dpi = NAXUI_DPI_BASE;
     if (g_get_dpi_for_monitor) {
         UINT dpi_x = 96;
         UINT dpi_y = 96;
@@ -7786,8 +8126,7 @@ static int nui_monitor_scale_milli_at(int index) {
     int dpi;
     if (index < 0 || index >= g_monitor_count) return 0;
     dpi = (int) g_monitors[index].dpi;
-    if (dpi <= 0) dpi = 96;
-    return MulDiv(dpi, 1000, 96);
+    return naxui_dpi_scale_milli(dpi);
 }
 
 int nu_monitor_count(void) {
@@ -7856,6 +8195,14 @@ int nu_monitor_scale_milli(int index) {
     return nui_monitor_scale_milli_at(index);
 }
 
+int nu_monitor_dpi(int index) {
+    int dpi;
+    nui_refresh_monitors();
+    if (index < 0 || index >= g_monitor_count) return 0;
+    dpi = (int) g_monitors[index].dpi;
+    return dpi > 0 ? dpi : NAXUI_DPI_BASE;
+}
+
 int nu_window_monitor(int id) {
     HMONITOR handle;
     int index;
@@ -7871,16 +8218,24 @@ int nu_window_monitor(int id) {
     return nu_monitor_primary();
 }
 
+int nu_window_dpi(int id) {
+    int dpi;
+    if (id < 0 || id >= NU_MAX_WINDOWS || !g_windows[id].used ||
+        !g_windows[id].hwnd) {
+        return 0;
+    }
+    dpi = nui_dpi_for_window(g_windows[id].hwnd, g_windows[id].dpi);
+    if (dpi > 0) g_windows[id].dpi = dpi;
+    return dpi;
+}
+
 int nu_window_scale_milli(int id) {
     if (id < 0 || id >= NU_MAX_WINDOWS || !g_windows[id].used ||
         !g_windows[id].hwnd) {
         return 0;
     }
-    nui_load_dpi_api();
-    if (g_get_dpi_for_window) {
-        UINT dpi = g_get_dpi_for_window(g_windows[id].hwnd);
-        if (dpi > 0) return MulDiv((int) dpi, 1000, 96);
-    }
+    int dpi = nu_window_dpi(id);
+    if (dpi > 0) return naxui_dpi_scale_milli(dpi);
     return nu_monitor_scale_milli(nu_window_monitor(id));
 }
 
@@ -7899,11 +8254,17 @@ int nu_event_repeat(void) { return g_current.repeat; }
 const char *nu_event_text(void) { return g_current.text; }
 
 void nu_resize(int width, int height) {
+    int dpi;
+    int physical_w;
+    int physical_h;
     if (width < 1 || height < 1) return;
     g_win_w = width;
     g_win_h = height;
     if (!g_snapshot) {
-        dib_resize(&g_back, width, height);
+        dpi = nui_render_dpi();
+        physical_w = naxui_dpi_logical_to_physical(width, dpi);
+        physical_h = naxui_dpi_logical_to_physical(height, dpi);
+        dib_resize(&g_back, physical_w, physical_h);
         clip_reset();
     }
 }
