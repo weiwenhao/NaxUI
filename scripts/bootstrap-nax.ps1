@@ -133,6 +133,29 @@ function Repair-NaxFloatConstantKey {
     Write-Host 'patched Nax float constant dedup key'
 }
 
+function Repair-NaxInt64ConstantFold {
+    # Mirrors scripts/patches/nax-windows-int64-fold.patch. Windows has a
+    # 32-bit long, so "%ld" truncates folded int64 constants. INT64_MIN and
+    # INT64_MAX literal expressions otherwise collapse to zero on Windows.
+    $analyzerC = Join-Path $NaxSrc 'src\semantic\analyzer.c'
+    $source = [System.IO.File]::ReadAllText($analyzerC, [System.Text.Encoding]::UTF8)
+    $fixed = 'snprintf(result_literal->value, 32, "%lld", (long long) result);'
+    $broken = 'snprintf(result_literal->value, 32, "%ld", result);'
+    $brokenCount = ([regex]::Matches($source, [regex]::Escape($broken))).Count
+    if ($brokenCount -eq 0 -and $source.Contains($fixed)) {
+        Write-Host 'Nax int64 constant fold fix already applied'
+        return
+    }
+    if ($brokenCount -ne 2) {
+        throw "could not apply the Nax int64 constant fold fix to $analyzerC"
+    }
+
+    $source = $source.Replace($broken, $fixed)
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($analyzerC, $source, $utf8)
+    Write-Host 'patched Nax int64 constant folding'
+}
+
 function Repair-NaxWindowsRenameReplace {
     # Mirrors scripts/patches/nax-windows-rename-replace.patch. The UCRT
     # _wrename used by the pinned runtime fails when the destination exists,
@@ -193,6 +216,148 @@ function Repair-NaxWindowsRenameReplace {
     Write-Host 'patched Nax Windows rename to replace existing files'
 }
 
+function Repair-NaxWindowsArenaCrossRegion {
+    # Mirrors scripts/patches/nax-windows-arena-cross-region.patch. A large
+    # span can cross adjacent 64 MB arena reservations; Windows rejects one
+    # VirtualAlloc/VirtualFree call across that boundary.
+    $helperH = Join-Path $NaxSrc 'utils\helper.h'
+    $source = [System.IO.File]::ReadAllText($helperH, [System.Text.Encoding]::UTF8)
+    if ($source.Contains('win_commit_range')) {
+        Write-Host 'Nax Windows arena cross-region fix already applied'
+        return
+    }
+    $newline = if ($source.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $source = $source.Replace("`r`n", "`n")
+
+    $anchor = 'static inline void *sys_memory_reserve(void *hint, uint64_t size) {'
+    $helpers = @'
+#ifdef __WINDOWS
+// A span can cross adjacent arena reservations. VirtualAlloc/VirtualFree
+// cannot operate on a range that crosses an allocation boundary, so walk the
+// range in VirtualQuery regions and apply the operation to each region.
+static inline bool win_commit_range(void *addr, uint64_t size) {
+    uint8_t *cursor = (uint8_t *) addr;
+    uint8_t *end = cursor + size;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION info;
+        if (VirtualQuery(cursor, &info, sizeof(info)) == 0) {
+            return false;
+        }
+        uint64_t chunk = (uint64_t) (end - cursor);
+        if (chunk > info.RegionSize) {
+            chunk = info.RegionSize;
+        }
+        if (chunk == 0) {
+            return false;
+        }
+
+        if (info.State == MEM_RESERVE) {
+            if (VirtualAlloc(cursor, (SIZE_T) chunk, MEM_COMMIT, PAGE_READWRITE) != cursor) {
+                return false;
+            }
+        } else if (info.State != MEM_COMMIT) {
+            return false;
+        }
+        cursor += chunk;
+    }
+    return true;
+}
+
+static inline bool win_discard_range(void *addr, uint64_t size) {
+    uint8_t *cursor = (uint8_t *) addr;
+    uint8_t *end = cursor + size;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION info;
+        if (VirtualQuery(cursor, &info, sizeof(info)) == 0) {
+            return false;
+        }
+        uint64_t chunk = (uint64_t) (end - cursor);
+        if (chunk > info.RegionSize) {
+            chunk = info.RegionSize;
+        }
+        if (chunk == 0) {
+            return false;
+        }
+
+        if (info.State == MEM_COMMIT) {
+            if (VirtualFree(cursor, (SIZE_T) chunk, MEM_DECOMMIT) == 0) {
+                return false;
+            }
+        } else if (info.State != MEM_RESERVE) {
+            return false;
+        }
+        cursor += chunk;
+    }
+    return true;
+}
+#endif
+
+'@
+    $helpers = $helpers.Replace("`r`n", "`n")
+    if (([regex]::Matches($source, [regex]::Escape($anchor))).Count -ne 1) {
+        throw "could not apply the Nax Windows arena cross-region fix to $helperH"
+    }
+    $source = $source.Replace($anchor, $helpers + $anchor)
+
+    $oldMap = @'
+    void *ptr = VirtualAlloc(hint, (SIZE_T) size, MEM_COMMIT, PAGE_READWRITE);
+    assertf(ptr == hint, "runtime VirtualAlloc commit failed: %lu", (unsigned long) GetLastError());
+    return ptr;
+'@
+    $newMap = @'
+    if (!win_commit_range(hint, size)) {
+        fprintf(stderr, "runtime VirtualAlloc commit failed: %lu\n", (unsigned long) GetLastError());
+        abort();
+    }
+    return hint;
+'@
+    $oldMap = $oldMap.Replace("`r`n", "`n")
+    $newMap = $newMap.Replace("`r`n", "`n")
+    if (([regex]::Matches($source, [regex]::Escape($oldMap))).Count -ne 1) {
+        throw "could not find the Nax sys_memory_map Windows block in $helperH"
+    }
+    $source = $source.Replace($oldMap, $newMap)
+
+    $oldUnused = @'
+    bool decommitted = VirtualFree(addr, (SIZE_T) size, MEM_DECOMMIT) != 0;
+    assertf(decommitted, "runtime VirtualFree decommit failed: %lu", (unsigned long) GetLastError());
+'@
+    $newUnused = @'
+    if (!win_discard_range(addr, size)) {
+        fprintf(stderr, "runtime VirtualFree decommit failed: %lu\n", (unsigned long) GetLastError());
+        abort();
+    }
+'@
+    $oldUnused = $oldUnused.Replace("`r`n", "`n")
+    $newUnused = $newUnused.Replace("`r`n", "`n")
+    if (([regex]::Matches($source, [regex]::Escape($oldUnused))).Count -ne 1) {
+        throw "could not find the Nax sys_memory_unused Windows block in $helperH"
+    }
+    $source = $source.Replace($oldUnused, $newUnused)
+
+    $oldUsed = @'
+    void *ptr = VirtualAlloc(addr, (SIZE_T) size, MEM_COMMIT, PAGE_READWRITE);
+    assertf(ptr == addr, "runtime VirtualAlloc recommit failed: %lu", (unsigned long) GetLastError());
+'@
+    $newUsed = @'
+    if (!win_commit_range(addr, size)) {
+        fprintf(stderr, "runtime VirtualAlloc recommit failed: %lu\n", (unsigned long) GetLastError());
+        abort();
+    }
+'@
+    $oldUsed = $oldUsed.Replace("`r`n", "`n")
+    $newUsed = $newUsed.Replace("`r`n", "`n")
+    if (([regex]::Matches($source, [regex]::Escape($oldUsed))).Count -ne 1) {
+        throw "could not find the Nax sys_memory_used Windows block in $helperH"
+    }
+    $source = $source.Replace($oldUsed, $newUsed)
+
+    $source = $source.Replace("`n", $newline)
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($helperH, $source, $utf8)
+    Write-Host 'patched Nax Windows arena commit/decommit across reservations'
+}
+
 function Resolve-Zig {
     $candidates = @($env:ZIG, (Join-Path $ToolchainDir 'zigwheel\ziglang\zig.exe'), (Join-Path $ToolchainDir 'zig\zig.exe'))
     foreach ($candidate in $candidates) {
@@ -219,7 +384,9 @@ function Resolve-Zig {
 
 $NaxSrc = Get-NaxSource
 Repair-NaxFloatConstantKey
+Repair-NaxInt64ConstantFold
 Repair-NaxWindowsRenameReplace
+Repair-NaxWindowsArenaCrossRegion
 
 $zig = Resolve-Zig
 $gcc = Get-Command gcc -ErrorAction SilentlyContinue

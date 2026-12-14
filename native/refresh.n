@@ -257,6 +257,8 @@ fn refresh_window(ref<run_window_t> w, bool force_layout) {
         if id == 0 { full = true }
     }
     if full {
+        w.view_epoch_ms = ui.now_ms()
+        w.view_revision = w.view_revision + 1
         settle_window(w)
         return
     }

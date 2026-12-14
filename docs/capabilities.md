@@ -368,7 +368,7 @@ Nax 核心用 UTF-8 scalar 解码后的 grapheme cluster 识别 emoji run：简�
 
 - **主题令牌**：`astryx_tokens_t` 是默认视觉基线的 canonical token 集（Astryx dark/light），`theme_t` 是面向既有组件的兼容投影。`theme()` 未设置时返回 `astryx_dark_theme()`；`light_theme()`、`dark_theme()`、`astryx_light_theme()`、`astryx_theme()`、`set_theme()`、`reset_theme()` 和 `toggle_theme()` 支持运行时切换或恢复默认；`space_*()`、`font_*()`、`radius_*()` 读取当前投影。
 - **语义 token**：组件默认样式保存 `color_token_t`（如 `CARD`、`INK`、`PRIMARY`），native 在 draw 时解析，Web 输出 `--nax-color-*` CSS 变量，因此切换主题不需要重建另一套组件。按钮 hover 使用 `overlay_pressed` 兼容投影，输入框/select focus 使用 brand/focus token，disabled 在 native 与 Web 都真实降低可交互视觉；自定义主题可修改 token 字段后调用 `ui.set_theme()`。
-- **动画 v1**：`ui.animate(from, to, duration_ms, easing)` 和 `ui.animate_color(from, to, duration_ms, easing)` 创建补间；`*_at(start_ms, ...)` 版本用于固定起始时间。节点修饰符支持 `.opacity()`、`.offset()`、`.animate_opacity()`、`.animate_offset_x/y()` 与 `.animate_bg/fg/border()`。Native 使用现有 16 ms poll/present 循环重绘，Web 序列化为 CSS keyframes；没有新增线程。
+- **动画 v1**：`ui.animate(from, to, duration_ms, easing)` 和 `ui.animate_color(from, to, duration_ms, easing)` 创建补间；`*_at(start_ms, ...)` 版本用于固定起始时间。节点修饰符支持 `.opacity()`、`.offset()`、`.animate_opacity()`、`.animate_offset_x/y()` 与 `.animate_bg/fg/border()`。`anim_t.delayed(ms)`、`.repeat(count)`、`.play_direction(NORMAL/REVERSE/ALTERNATE/ALTERNATE_REVERSE)`、`.pause(ms)`、`.resume(ms)` 和 `.cancel()` 提供值语义时间线控制；暂停动画不再驱动帧，恢复时平移 `start_ms`。`set_motion_reduced(true)` 让显式动画直接落到方向对应的终值。Native 使用现有 16 ms poll/present 循环重绘，Web 把 delay/count/direction/paused 序列化为 CSS `animation`；没有新增线程，也没有任意多关键帧 authoring API。
 - **确定性时钟**：native 窗口安装单调时钟，`animations_active()` 驱动动画帧。测试/headless 可调用 `freeze_clock(ms)`、`set_clock(fn)`、`clear_clock()` 和 `animations_active_at(root, ms)`，在同一毫秒得到相同的 opacity、offset 和颜色。
 - **图片**：`ui.image(path).size(w, h).alt('...')` 在 native 走 `canvas_t.image` 光栅路径，Web 输出带 missing fallback 的 `<img>`。macOS 使用 ImageIO，Linux/Windows/GPU 使用 vendored `stb_image`；解码器启用 PNG/JPEG，当前 fixture、测试和截图验证 PNG。Native 路径按进程工作目录解析；Web 资源只允许 `assets/`、`examples/` 和 PWA 图标目录 `packaging/icons/` 下的 PNG/JPEG，并通过 `/asset?path=` 提供。Linux/Windows/GPU 的进程级路径图片缓存现在是有界 LRU：默认最多 8 项、64 MiB RGBA，命中不重复解码，超预算图片返回 caller-owned transient 像素而不是继续膨胀全局缓存；`naxui_image_release()` 统一释放 transient 像素，`naxui_image_cache_stats()`/`set_limits()`/`clear()` 提供命中、字节、淘汰和失败诊断。缓存仍是单线程、进程级，不包含异步加载或跨进程引用计数；GL 每窗口 texture cache 仍独立按项数淘汰并在窗口关闭时删除纹理，macOS ImageIO 路径仍使用自己的 8 项缓存。证据见 [`evidence/resource-lifecycle-20261213/`](evidence/resource-lifecycle-20261213/README.md)。
 
@@ -402,7 +402,10 @@ var root = ui.card()
 按输入顺序创建真实 OS 窗口，窗口 id 就是数组下标，范围为 `[0, 15]`，本次运行内稳定。
 `run_all` 与 `run_windows` 等价；查询和生命周期 API 为
 `close_window(id)`、`focus_window(id)`、`window_count()`、`window_exists(id)`、
-`window_title(id)`、`window_width(id)`、`window_height(id)` 和显式 `quit()`。
+`window_title(id)`、`set_window_title(id, title)`、`window_width(id)`、
+`window_height(id)` 和显式 `quit()`。`set_window_title` 在 Linux GTK3/X11、
+Windows 和 macOS 上更新真实 OS 窗口标题并返回是否成功；无效 id、后端不可用
+或无法应用时返回 `false`，portable 后端保持 fail-closed。
 `native.run(title, w, h, view)` 保留为单窗口兼容包装，始终使用 id 0。
 
 窗口状态 API 为 `set_window_mode(id, window_mode_t)`、`window_mode(id)`、
@@ -666,7 +669,7 @@ smoke 会打包并 `lsregister` `.app`，检查 document type/UTI/URL scheme；�
 `duti`，因此没有修改或断言默认 `.naxdoc` handler，实际 blocker 写入 `summary.txt`。
 `NAXUI_MACOS_AQUA_SMOKE=1 ./scripts/test-nax-macos.sh` 的纯 Nax 部分上次 macOS
 macOS 实测为 **259/259**；2026-12-13 Linux pinned 全量为
-`tests/tests.n` **76/76**、总计 **342/342**（含文本测量缓存 4 项、layout/arrange/paint/hash 缓存 33 项、float 常量 2/2、fuzz 5/5、事件传播 20/20、select popup 可访问菜单回归），
+`tests/tests.n` **88/88**、总计 **354/354**（含文本测量缓存 4 项、layout/arrange/paint/hash 缓存 45 项（其中 scoped dirty-path 12 项）、float 常量 2/2、fuzz 5/5、事件传播 20/20、select popup 可访问菜单回归），
 尚未在 macOS 复跑。overlay 场景还在干净的 `build-macos/smoke/overlays-clean-2`
 输出目录以独立 smoke 完成 full `SUMMARY PASS`，并生成了公开 AX 剪枝、
 dialog/popover state 和 toast live-region 断言。此次没有把完整 Aqua driver
@@ -680,7 +683,7 @@ Windows/Linux 的 CI 只做编译/静态检查，不冒充 GUI 运行时证据�
 ## 工具链与交付
 
 - `scripts/bootstrap-nax.sh` / `bootstrap-nax.ps1` 下载并校验固定 Nax tarball，生成运行时和编译器。
-- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行核心、键盘、事件传播、rich text、markdown、rich editor、alignment、layout primitives、Web layout serializer、RTL/transform/transition、float 常量、widgets、控件广度 wave 1、Web 控件语义、overlays、tooltip、visuals、accessibility labels、desktop、multiwindow、desktop_shell、desktop_lifecycle、SVG 和 fuzz 测试；2026-12-13 Linux pinned 全量结果分别为 **76/76**、**8/8**、**20/20**、**15/15**、**14/14**、**18/18**、**9/9**、**21/21**、**2/2**、**13/13**、**2/2**、**26/26**、**13/13**、**8/8**、**20/20**、**10/10**、**12/12**、**1/1**、**4/4**、**7/7**、**7/7**、**14/14**、**17/17** 和 **5/5**（共 **342/342**）。
+- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行核心、键盘、事件传播、rich text、markdown、rich editor、alignment、layout primitives、Web layout serializer、RTL/transform/transition、float 常量、widgets、控件广度 wave 1、Web 控件语义、overlays、tooltip、visuals、accessibility labels、desktop、multiwindow、desktop_shell、desktop_lifecycle、SVG 和 fuzz 测试；2026-12-13 Linux pinned 全量结果分别为 **88/88**、**8/8**、**20/20**、**15/15**、**14/14**、**18/18**、**9/9**、**21/21**、**2/2**、**13/13**、**2/2**、**26/26**、**13/13**、**8/8**、**20/20**、**10/10**、**12/12**、**1/1**、**4/4**、**7/7**、**7/7**、**14/14**、**17/17** 和 **5/5**（共 **354/354**）。
 - `scripts/package-native.sh` / `package-native.ps1` 生成含 `naxui-native`、README、DESIGN、`package.toml` 和 `BUILD_INFO` 的归档，并写出 SHA-256。
 - macOS 默认 ad-hoc `codesign`；只有提供 Developer ID/公证凭据时才执行真实签名和 `notarytool --wait`。Windows `signtool` 签名带 RFC 3161 时间戳。
 - `scripts/package-macos-app.sh` 生成可运行 `NaxUI.app` 和带 Applications symlink 的 DMG；`scripts/package-linux-packages.sh` 生成 deb/rpm；`scripts/package-windows-installer.ps1` 生成 per-user NSIS 安装器。

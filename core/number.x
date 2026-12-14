@@ -20,23 +20,35 @@ fn write_digits<T>(ptr<T> buffer, int position, int value, int places, bool nega
     // Work in the negative range so INT64_MIN never needs negating.
     var remaining = value
     if remaining > 0 { remaining = 0 - remaining }
-    for places >= 2 {
-        var high = remaining / 100
-        var pair = (high * 100 - remaining) * 2
-        position -= 2
-        buffer.bytes[position] = PAIRS[pair]
-        buffer.bytes[position + 1] = PAIRS[pair + 1]
-        remaining = high
-        places -= 2
-    }
-    if places == 1 {
-        position -= 1
-        buffer.bytes[position] = (48 - remaining % 10) as u8
-        remaining = remaining / 10
-    }
     if has_point {
+        // Split before writing. A sub-unit value such as -1 at two places has
+        // no integer part, and the old digit-at-a-time loop lost its -1
+        // remainder, truncating -0.01 to "-0.00" (or worse after modulo).
+        var divisor = 1
+        var i = 0
+        for i < places {
+            divisor *= 10
+            i += 1
+        }
+        var whole = remaining / divisor
+        var fraction = remaining - whole * divisor
+        var p = places
+        for p >= 2 {
+            var high = fraction / 100
+            var pair = (high * 100 - fraction) * 2
+            position -= 2
+            buffer.bytes[position] = PAIRS[pair]
+            buffer.bytes[position + 1] = PAIRS[pair + 1]
+            fraction = high
+            p -= 2
+        }
+        if p == 1 {
+            position -= 1
+            buffer.bytes[position] = (48 - fraction % 10) as u8
+        }
         position -= 1
         buffer.bytes[position] = 46
+        remaining = whole
     }
     for remaining <= -100 {
         var high = remaining / 100

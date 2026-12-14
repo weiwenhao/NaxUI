@@ -40,7 +40,8 @@ foreach ($suite in $suites) {
         throw "nax test failed for $suite (exit $status); captured output: $log"
     }
 
-    $lines = ([IO.File]::ReadAllText($log)) -split "\r?\n"
+    $text = [IO.File]::ReadAllText($log)
+    $lines = $text -split "\r?\n"
     $assertionFailures = @($lines | Where-Object {
         $_ -match 'FAILED\s*$' -or
         $_ -match 'testing\.ASSERTION_FAILED' -or
@@ -49,6 +50,21 @@ foreach ($suite in $suites) {
     if ($assertionFailures.Count -gt 0) {
         $assertionFailures | ForEach-Object { Write-Host $_ }
         throw "nax test reported assertion failures for $suite; captured output: $log"
+    }
+
+    $summaryMatches = [regex]::Matches($text, '(?m)^All ([0-9]+) tests passed\.\r?$')
+    if ($summaryMatches.Count -ne 1) {
+        throw "expected exactly one final 'All N tests passed.' summary for $suite; found $($summaryMatches.Count); captured output: $log"
+    }
+    $summaryTotal = [int]$summaryMatches[0].Groups[1].Value
+    $testMatches = [regex]::Matches($text, '(?m)^Test \[([0-9]+)/([0-9]+)\]')
+    if ($testMatches.Count -ne $summaryTotal) {
+        throw "test summary does not account for every test in $suite (summary=$summaryTotal lines=$($testMatches.Count)); captured output: $log"
+    }
+    $lastMatch = $testMatches[$testMatches.Count - 1]
+    if ([int]$lastMatch.Groups[1].Value -ne $summaryTotal -or
+        [int]$lastMatch.Groups[2].Value -ne $summaryTotal) {
+        throw "last test index does not match the summary in $suite (last=$($lastMatch.Groups[1].Value)/$($lastMatch.Groups[2].Value) summary=$summaryTotal); captured output: $log"
     }
     Remove-Item -LiteralPath $log -Force
 }

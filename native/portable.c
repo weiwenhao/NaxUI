@@ -48,6 +48,11 @@ int nu_window_count(void) { return 0; }
 int nu_window_exists(int id) { (void) id; return 0; }
 int nu_select_window(int id) { (void) id; return 0; }
 const char *nu_window_title(int id) { (void) id; return ""; }
+int nu_window_set_title(int id, const char *title) {
+    (void) id;
+    (void) title;
+    return 0;
+}
 int nu_window_width(int id) { (void) id; return 0; }
 int nu_window_height(int id) { (void) id; return 0; }
 int nu_window_set_mode(int id, int mode) { (void) id; (void) mode; return 0; }

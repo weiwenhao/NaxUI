@@ -390,6 +390,7 @@ try {
     $primaryIndex = [int](Get-LineField $summaryLine 'primary')
     $windowMonitor = [int](Get-LineField $summaryLine 'window_monitor')
     $windowScale = [int](Get-LineField $summaryLine 'window_scale_milli')
+    $windowDpi = [int](Get-LineField $summaryLine 'window_dpi')
     if ($primaryIndex -lt 0 -or $primaryIndex -ge $monitorCount) {
         Fail-Assertion "primary monitor index $primaryIndex is outside 0..$($monitorCount - 1)"
     }
@@ -398,6 +399,13 @@ try {
     }
     if ($windowScale -le 0) {
         Fail-Assertion "window_scale_milli is $windowScale"
+    }
+    if ($windowDpi -le 0) {
+        Fail-Assertion "window_dpi is $windowDpi"
+    }
+    $expectedWindowScale = [int][Math]::Floor(($windowDpi * 1000.0 / 96.0) + 0.5)
+    if ($windowScale -ne $expectedWindowScale) {
+        Fail-Assertion "window_scale_milli $windowScale does not match window_dpi $windowDpi"
     }
 
     $monitors = @()
@@ -415,6 +423,7 @@ try {
             WorkWidth = [int](Get-LineField $line 'work_width')
             WorkHeight = [int](Get-LineField $line 'work_height')
             Scale = [int](Get-LineField $line 'scale_milli')
+            Dpi = [int](Get-LineField $line 'dpi')
             Valid = [int](Get-LineField $line 'valid')
             Line = $line
         }
@@ -435,6 +444,13 @@ try {
         if ($item.Scale -le 0) {
             Fail-Assertion "monitor $($item.Index) scale_milli is $($item.Scale)"
         }
+        if ($item.Dpi -le 0) {
+            Fail-Assertion "monitor $($item.Index) dpi is $($item.Dpi)"
+        }
+        $expectedItemScale = [int][Math]::Floor(($item.Dpi * 1000.0 / 96.0) + 0.5)
+        if ($item.Scale -ne $expectedItemScale) {
+            Fail-Assertion "monitor $($item.Index) scale_milli $($item.Scale) does not match dpi $($item.Dpi)"
+        }
         if ($item.Primary -eq 1) {
             $primaryFlags += 1
         }
@@ -445,6 +461,9 @@ try {
     }
     if ($monitors[$primaryIndex].Primary -ne 1) {
         Fail-Assertion "summary primary=$primaryIndex does not identify the primary monitor"
+    }
+    if ($windowDpi -ne $monitors[$windowMonitor].Dpi) {
+        Fail-Assertion "window_dpi $windowDpi does not match monitor $windowMonitor dpi $($monitors[$windowMonitor].Dpi)"
     }
     $monitorShot = Join-Path $MonitorDir 'monitor.png'
     [void](Save-ClientShot ([IntPtr]$monitorWindow.Handle) $monitorShot)
@@ -467,7 +486,7 @@ try {
     Test-MonitorGeometry $primaryProbe $primaryScreen 2
     Test-MonitorGeometry $primaryProbe $primaryScreen 4 -WorkArea
     Save-StageLogs $MonitorDir 'final' $monStdout $monStderr
-    Write-Host "PASS monitor/DPI count=$monitorCount primary=$primaryIndex window-monitor=$windowMonitor window-scale=$windowScale"
+    Write-Host "PASS monitor/DPI count=$monitorCount primary=$primaryIndex window-monitor=$windowMonitor window-scale=$windowScale window-dpi=$windowDpi"
 
     Send-WmClose ([IntPtr]$monitorWindow.Handle)
     if (-not (Wait-ProcessExit $monitorProcess 10000)) {

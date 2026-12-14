@@ -1,0 +1,105 @@
+Test [1/99] fixed-point formatting preserves the sign, decimal scale and full int range ... OK
+Test [2/99] float text rounds the original binary64 value once and keeps the sign ... OK
+Test [3/99] signal stores and notifies ... OK
+Test [4/99] signal reads follow the active branch and deduplicate reads ... OK
+Test [5/99] node bindings update values and refresh their dependency sets ... OK
+Test [6/99] reactive bindings support child collections and keyed reorder ... OK
+Test [7/99] signal observers receive coalesced updates and can be disposed ... OK
+Test [8/99] a write during capture leaves the first read stale ... OK
+Test [9/99] overlapping captures retain their own first read ... OK
+Test [10/99] coroutines keep captured and untracked reads separate ... OK
+Test [11/99] shared signals survive overlapping subscriptions and observer replacement ... OK
+Test [12/99] color hex ... OK
+Test [13/99] tree modifiers ... OK
+Test [14/99] dispatch click by path ... OK
+Test [15/99] input and change events ... OK
+Test [16/99] column layout ... OK
+Test [17/99] fill and hit testing ... OK
+Test [18/99] paint through canvas interface ... OK
+Test [19/99] html escapes and wires events ... OK
+Test [20/99] html input and checkbox ... OK
+Test [21/99] tap toggles checkbox and fires buttons ... OK
+Test [22/99] text wrapping ... OK
+Test [23/99] flex grow shares free height ... OK
+Test [24/99] flex shrink respects min width ... OK
+Test [25/99] flex grow respects max width ... OK
+Test [26/99] stretch fills the cross axis ... OK
+Test [27/99] controlled input and text helpers ... OK
+Test [28/99] html checkbox change is on the input ... OK
+Test [29/99] html emits disabled controls, native checkbox semantics, and favicon ... OK
+Test [30/99] html live input restores focus ... OK
+Test [31/99] box lookup for focus ... OK
+Test [32/99] html emits flex constraints ... OK
+Test [33/99] basis sets column main size ... OK
+Test [34/99] basis sets row main size ... OK
+Test [35/99] row text children keep intrinsic height ... OK
+Test [36/99] row wrap starts a second line ... OK
+Test [37/99] grid places cells by column and row ... OK
+Test [38/99] scroll offset shifts column children ... OK
+Test [39/99] scroll hit testing clips outside children ... OK
+Test [40/99] scroll event reaches the container ... OK
+Test [41/99] window viewport scroll shifts the root and clips painting and hit testing ... OK
+Test [42/99] utf8 editing helpers stay on boundaries ... OK
+Test [43/99] caret snapping uses utf8 boundaries ... OK
+Test [44/99] injected text measure carries bold and drives wrapping ... OK
+Test [45/99] text width cache hits repeats and invalidates measurement hooks ... OK
+Test [46/99] metric and rich caches key every selector and invalidate on clear ... OK
+Test [47/99] text cache stays bounded under unique labels ... OK
+Test [48/99] repeated-label cache benchmark avoids backend measurements ... [text-cache-benchmark] measurements=20000 backend_calls=1 hits=19999 misses=1 elapsed_ms=9
+OK
+Test [49/99] layout cache reuses measure and arrange for identical trees ... OK
+Test [50/99] layout cache invalidates a single subtree edit ... OK
+Test [51/99] layout leaf cache reuses unchanged siblings after an edit ... OK
+Test [52/99] layout leaf cache keys paths instead of content alone ... OK
+Test [53/99] layout leaf cache invalidates on layout revision changes ... OK
+Test [54/99] layout leaf cache skips unchanged siblings in a large single-edit tree ... [layout-leaf-cache-benchmark] leaves=5000 first_arrange_calls=5001 single_edit_arrange_calls=5007 leaf_hits=4995 leaf_misses=5005
+OK
+Test [55/99] tracked layout reuses a scoped fingerprint for an unchanged tree ... OK
+Test [56/99] tracked layout incrementally rehashes only a dirty subtree ... OK
+Test [57/99] tracked layout falls back when a scope generation changes without a dirty path ... OK
+Test [58/99] tracked layout falls back when an unscoped signal invalidates the view ... OK
+Test [59/99] tracked layout handles a structural insert when the parent is dirty ... OK
+Test [60/99] tracked layout falls back on an unmarked structural insert ... OK
+Test [61/99] tracked layout falls back when a dirty path is missing ... OK
+Test [62/99] public scoped wrappers reuse generation-zero fingerprints ... OK
+Test [63/99] invalidate_view_all forces a full walk after a direct unmarked edit ... OK
+Test [64/99] tracked layout does not reuse a scope across context revisions ... OK
+Test [65/99] tracked layout rehashes ancestors in a deep tree ... OK
+Test [66/99] scoped layout benchmark rehashes one leaf path instead of the full tree ... [scoped-layout-benchmark] leaves=5000 full_nodes=5001 incremental_nodes=2 full_walks=1 incremental_walks=1 fallbacks=0 dirty_paths=1
+OK
+Test [67/99] layout cache invalidates content, width, theme, font and measure hooks ... OK
+Test [68/99] layout result cache stays bounded under unique roots ... OK
+Test [69/99] layout subtree cache keys inherited direction ... OK
+Test [70/99] layout cache invalidates when a child becomes floating ... OK
+Test [71/99] layout cache invalidates a single child style edit ... OK
+Test [72/99] text cache reset invalidates dependent layout results ... OK
+Test [73/99] repeated 20k-node layout benchmark reuses the cached root ... [layout-cache-benchmark] nodes=20000 first_ms=577 repeat_layouts=20 repeat_ms=520 root_hits=20 root_misses=1 measure_calls=40001 arrange_calls=20001
+OK
+Test [74/99] paint cache replays identical roots without re-recording ... OK
+Test [75/99] paint hash cache reuses one layout epoch across repaints ... OK
+Test [76/99] decimal grid fallback repaints updated values and palette on the same layout ... OK
+Test [77/99] paint cache invalidates text, style and arranged box changes ... OK
+Test [78/99] paint cache invalidates a single subtree edit ... OK
+Test [79/99] signal-driven tree changes invalidate layout and paint caches ... OK
+Test [80/99] paint cache invalidates theme revisions ... OK
+Test [81/99] paint cache keys floating layers and sibling z order ... OK
+Test [82/99] paint cache invalidates viewport clip and transform context ... OK
+Test [83/99] paint cache bypasses trees with active animations ... OK
+Test [84/99] paint cache stays bounded under unique keys ... OK
+Test [85/99] paint cache bounds total retained commands across large roots ... OK
+Test [86/99] paint cache rejects an oversized root but still paints it ... OK
+Test [87/99] paint cache accounts for slot replacement exactly ... OK
+Test [88/99] paint cache reset zeros command accounting ... OK
+Test [89/99] paint cache defers image backend state to replay ... OK
+Test [90/99] repeated 20k-node paint benchmark replays cached commands ... [paint-cache-benchmark] nodes=20000 first_ms=498 repeat_paints=20 repeat_ms=450 hits=20 misses=1 hash_hits=20 hash_misses=1 commands_recorded=20000 commands_replayed=420000
+OK
+Test [91/99] accessibility tree exposes roles and hints ... OK
+Test [92/99] open select popup exposes an accessible menu ... OK
+Test [93/99] html emits advanced layout css ... OK
+Test [94/99] html exposes aria role and description ... OK
+Test [95/99] html restores selection on live input ... OK
+Test [96/99] style lookup and int parsing ... OK
+Test [97/99] multiline input layout and line helpers ... OK
+Test [98/99] multiline input renders textarea in html ... OK
+Test [99/99] paint multiline editing through canvas ... OK
+All 99 tests passed.

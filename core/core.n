@@ -1786,6 +1786,13 @@ pub type easing_t = enum {
     EASE_IN_OUT,
 }
 
+pub type anim_direction_t = enum {
+    NORMAL,
+    REVERSE,
+    ALTERNATE,
+    ALTERNATE_REVERSE,
+}
+
 // Explicit opt-in transition policy. One duration and easing apply to every
 // enabled property; zero duration or reduced motion resolves immediately.
 // Children without an explicit transition never animate implicitly.
@@ -1806,6 +1813,11 @@ pub type anim_t = struct {
     int duration_ms
     int start_ms
     easing_t easing
+    int delay_ms = 0
+    int iterations = 1
+    anim_direction_t direction = anim_direction_t.NORMAL
+    bool paused = false
+    int paused_at_ms = -1
 }
 
 pub type color_anim_t = struct {
@@ -1814,6 +1826,11 @@ pub type color_anim_t = struct {
     int duration_ms
     int start_ms
     easing_t easing
+    int delay_ms = 0
+    int iterations = 1
+    anim_direction_t direction = anim_direction_t.NORMAL
+    bool paused = false
+    int paused_at_ms = -1
 }
 
 // A backend can inject a monotonic clock. Headless tests freeze it so the
@@ -1884,6 +1901,11 @@ pub fn animate(int from, int to, int duration_ms, easing_t easing):anim_t {
         duration_ms: duration_ms,
         start_ms: motion_now(),
         easing: easing,
+        delay_ms: 0,
+        iterations: 1,
+        direction: anim_direction_t.NORMAL,
+        paused: false,
+        paused_at_ms: -1,
     }
 }
 
@@ -1894,6 +1916,11 @@ pub fn animate_at(int start_ms, int from, int to, int duration_ms, easing_t easi
         duration_ms: duration_ms,
         start_ms: start_ms,
         easing: easing,
+        delay_ms: 0,
+        iterations: 1,
+        direction: anim_direction_t.NORMAL,
+        paused: false,
+        paused_at_ms: -1,
     }
 }
 
@@ -1904,6 +1931,11 @@ pub fn animate_color(color_t from, color_t to, int duration_ms, easing_t easing)
         duration_ms: duration_ms,
         start_ms: motion_now(),
         easing: easing,
+        delay_ms: 0,
+        iterations: 1,
+        direction: anim_direction_t.NORMAL,
+        paused: false,
+        paused_at_ms: -1,
     }
 }
 
@@ -1914,7 +1946,133 @@ pub fn animate_color_at(int start_ms, color_t from, color_t to, int duration_ms,
         duration_ms: duration_ms,
         start_ms: start_ms,
         easing: easing,
+        delay_ms: 0,
+        iterations: 1,
+        direction: anim_direction_t.NORMAL,
+        paused: false,
+        paused_at_ms: -1,
     }
+}
+
+fn clamp_anim_iterations(int iterations):int {
+    if iterations < 1 { iterations = 1 }
+    if iterations > 100000 { iterations = 100000 }
+    return iterations
+}
+
+fn anim_iteration_reversed(anim_direction_t direction, int iteration):bool {
+    if direction == anim_direction_t.REVERSE {
+        return true
+    }
+    if direction == anim_direction_t.ALTERNATE {
+        return iteration % 2 == 1
+    }
+    if direction == anim_direction_t.ALTERNATE_REVERSE {
+        return iteration % 2 == 0
+    }
+    return false
+}
+
+fn anim_terminal_reversed(anim_direction_t direction, int iterations):bool {
+    var last = iterations - 1
+    if last < 0 { last = 0 }
+    return anim_iteration_reversed(direction, last)
+}
+
+// Timeline controls are value-semantic so callers can keep animation state in
+// the same immutable tree as the visual style. Cancel resolves to the declared
+// target immediately; pause freezes at the supplied clock without advancing the
+// start time, and resume shifts the start by the paused interval.
+pub fn anim_t.delayed(self, int delay_ms):anim_t {
+    if delay_ms < 0 { delay_ms = 0 }
+    self.delay_ms = delay_ms
+    return self
+}
+
+pub fn anim_t.repeat(self, int iterations):anim_t {
+    self.iterations = clamp_anim_iterations(iterations)
+    return self
+}
+
+pub fn anim_t.play_direction(self, anim_direction_t direction):anim_t {
+    self.direction = direction
+    return self
+}
+
+pub fn anim_t.pause(self, int at_ms):anim_t {
+    if self.duration_ms <= 0 || self.paused {
+        return self
+    }
+    self.paused = true
+    self.paused_at_ms = at_ms
+    return self
+}
+
+pub fn anim_t.resume(self, int at_ms):anim_t {
+    if !self.paused {
+        return self
+    }
+    var paused_at = self.paused_at_ms
+    if paused_at < 0 { paused_at = at_ms }
+    var shift = at_ms - paused_at
+    if shift < 0 { shift = 0 }
+    self.start_ms += shift
+    self.paused = false
+    self.paused_at_ms = -1
+    return self
+}
+
+pub fn anim_t.cancel(self):anim_t {
+    self.duration_ms = 0
+    self.paused = false
+    self.paused_at_ms = -1
+    return self
+}
+
+pub fn color_anim_t.delayed(self, int delay_ms):color_anim_t {
+    if delay_ms < 0 { delay_ms = 0 }
+    self.delay_ms = delay_ms
+    return self
+}
+
+pub fn color_anim_t.repeat(self, int iterations):color_anim_t {
+    self.iterations = clamp_anim_iterations(iterations)
+    return self
+}
+
+pub fn color_anim_t.play_direction(self, anim_direction_t direction):color_anim_t {
+    self.direction = direction
+    return self
+}
+
+pub fn color_anim_t.pause(self, int at_ms):color_anim_t {
+    if self.duration_ms <= 0 || self.paused {
+        return self
+    }
+    self.paused = true
+    self.paused_at_ms = at_ms
+    return self
+}
+
+pub fn color_anim_t.resume(self, int at_ms):color_anim_t {
+    if !self.paused {
+        return self
+    }
+    var paused_at = self.paused_at_ms
+    if paused_at < 0 { paused_at = at_ms }
+    var shift = at_ms - paused_at
+    if shift < 0 { shift = 0 }
+    self.start_ms += shift
+    self.paused = false
+    self.paused_at_ms = -1
+    return self
+}
+
+pub fn color_anim_t.cancel(self):color_anim_t {
+    self.duration_ms = 0
+    self.paused = false
+    self.paused_at_ms = -1
+    return self
 }
 
 pub fn transition(int duration_ms, easing_t easing):transition_t {
@@ -1994,20 +2152,49 @@ fn ease_progress(easing_t easing, int t):int {
     return 1000 - 2 * inv * inv / 1000
 }
 
+fn anim_t.terminal(self):int {
+    if self.duration_ms <= 0 {
+        return self.to
+    }
+    if anim_terminal_reversed(self.direction, self.iterations) {
+        return self.from
+    }
+    return self.to
+}
+
 pub fn anim_t.value_at(self, int at_ms):int {
     if self.duration_ms <= 0 {
         return self.to
     }
-    var elapsed = at_ms - self.start_ms
+    if motion_reduced() {
+        return self.terminal()
+    }
+    var effective = at_ms
+    if self.paused {
+        effective = self.paused_at_ms
+    }
+    var elapsed = effective - self.start_ms - self.delay_ms
     if elapsed <= 0 {
+        if elapsed == 0 && anim_iteration_reversed(self.direction, 0) {
+            return self.to
+        }
         return self.from
     }
-    if elapsed >= self.duration_ms {
-        return self.to
+    var duration = self.duration_ms
+    var iterations = clamp_anim_iterations(self.iterations)
+    var total = duration * iterations
+    if elapsed >= total {
+        return self.terminal()
     }
-    var t = elapsed * 1000 / self.duration_ms
-    var e = ease_progress(self.easing, t)
-    return lerp_int(self.from, self.to, e)
+    var iteration = elapsed / duration
+    var local = elapsed - iteration * duration
+    var raw = local * 1000 / duration
+    var eased = ease_progress(self.easing, raw)
+    var progress = eased
+    if anim_iteration_reversed(self.direction, iteration) {
+        progress = 1000 - eased
+    }
+    return lerp_int(self.from, self.to, progress)
 }
 
 // Keep the intermediate numerator non-negative. Descending ranges otherwise
@@ -2025,32 +2212,72 @@ fn lerp_byte(u8 from, u8 to, int t):u8 {
     return lerp_int(a, b, t) as u8
 }
 
+fn color_anim_t.terminal(self):color_t {
+    if self.duration_ms <= 0 {
+        return self.to
+    }
+    if anim_terminal_reversed(self.direction, self.iterations) {
+        return self.from
+    }
+    return self.to
+}
+
 pub fn color_anim_t.value_at(self, int at_ms):color_t {
     if self.duration_ms <= 0 {
         return self.to
     }
-    var elapsed = at_ms - self.start_ms
+    if motion_reduced() {
+        return self.terminal()
+    }
+    var effective = at_ms
+    if self.paused {
+        effective = self.paused_at_ms
+    }
+    var elapsed = effective - self.start_ms - self.delay_ms
     if elapsed <= 0 {
+        if elapsed == 0 && anim_iteration_reversed(self.direction, 0) {
+            return self.to
+        }
         return self.from
     }
-    if elapsed >= self.duration_ms {
-        return self.to
+    var duration = self.duration_ms
+    var iterations = clamp_anim_iterations(self.iterations)
+    var total = duration * iterations
+    if elapsed >= total {
+        return self.terminal()
     }
-    var t = ease_progress(self.easing, elapsed * 1000 / self.duration_ms)
+    var iteration = elapsed / duration
+    var local = elapsed - iteration * duration
+    var raw = local * 1000 / duration
+    var eased = ease_progress(self.easing, raw)
+    var progress = eased
+    if anim_iteration_reversed(self.direction, iteration) {
+        progress = 1000 - eased
+    }
     return rgba(
-        lerp_byte(self.from.r, self.to.r, t),
-        lerp_byte(self.from.g, self.to.g, t),
-        lerp_byte(self.from.b, self.to.b, t),
-        lerp_byte(self.from.a, self.to.a, t),
+        lerp_byte(self.from.r, self.to.r, progress),
+        lerp_byte(self.from.g, self.to.g, progress),
+        lerp_byte(self.from.b, self.to.b, progress),
+        lerp_byte(self.from.a, self.to.a, progress),
     )
 }
 
 fn anim_t.active(self, int at_ms):bool {
-    return self.duration_ms > 0 && at_ms < self.start_ms + self.duration_ms
+    if self.duration_ms <= 0 || self.paused || motion_reduced() {
+        return false
+    }
+    var iterations = clamp_anim_iterations(self.iterations)
+    var end = self.start_ms + self.delay_ms + self.duration_ms * iterations
+    return at_ms < end
 }
 
 fn color_anim_t.active(self, int at_ms):bool {
-    return self.duration_ms > 0 && at_ms < self.start_ms + self.duration_ms
+    if self.duration_ms <= 0 || self.paused || motion_reduced() {
+        return false
+    }
+    var iterations = clamp_anim_iterations(self.iterations)
+    var end = self.start_ms + self.delay_ms + self.duration_ms * iterations
+    return at_ms < end
 }
 
 pub type style_t = struct {
@@ -2290,6 +2517,70 @@ pub type kind_t = enum {
     RATING_STAR,
     SKELETON,
     ICON,
+}
+
+// Widget descriptors are the shared semantic contract for controls. The
+// existing kind branches remain as a migration fallback until each control
+// family has descriptor-backed layout/paint parity tests.
+pub type widget_control_t = enum {
+    NONE,
+    BUTTON,
+    INPUT,
+    CHECKBOX,
+}
+
+pub type widget_desc_t = struct {
+    bool registered
+    widget_control_t control
+    string role
+    bool hit_target
+    bool focusable
+    bool editable
+}
+
+fn empty_widget_desc():widget_desc_t {
+    return widget_desc_t{
+        registered: false,
+        control: widget_control_t.NONE,
+        role: '',
+        hit_target: false,
+        focusable: false,
+        editable: false,
+    }
+}
+
+pub fn widget_desc(kind_t kind):widget_desc_t {
+    if kind == kind_t.BUTTON || kind == kind_t.PRIMARY_BUTTON {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.BUTTON,
+            role: 'button',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+        }
+    }
+    if kind == kind_t.INPUT {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.INPUT,
+            role: 'textbox',
+            hit_target: true,
+            focusable: true,
+            editable: true,
+        }
+    }
+    if kind == kind_t.CHECKBOX {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.CHECKBOX,
+            role: 'checkbox',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+        }
+    }
+    return empty_widget_desc()
 }
 
 pub type badge_tone_t = enum {
@@ -6679,7 +6970,6 @@ pub fn node_t.on_row_click(self, fn(int) f):node_t {
     return self
 }
 
-// ---------------------------------------------------------------------------
 // Events and dispatch
 // ---------------------------------------------------------------------------
 
@@ -6816,35 +7106,43 @@ pub type edges_t = struct {
 
 // Logical padding has a per-side override over symmetric padding_x. This is
 // the documented precedence: explicit start/end wins on that side only.
-pub fn resolved_padding(node_t n):edges_t {
-    var left = n.style.padding_x
-    var right = n.style.padding_x
-    if n.resolved_direction == direction_t.RTL {
-        if n.style.padding_start_set { right = n.style.padding_start }
-        if n.style.padding_end_set { left = n.style.padding_end }
+pub fn node_t.padding(*self):edges_t {
+    var left = self.style.padding_x
+    var right = self.style.padding_x
+    if self.resolved_direction == direction_t.RTL {
+        if self.style.padding_start_set { right = self.style.padding_start }
+        if self.style.padding_end_set { left = self.style.padding_end }
     } else {
-        if n.style.padding_start_set { left = n.style.padding_start }
-        if n.style.padding_end_set { right = n.style.padding_end }
+        if self.style.padding_start_set { left = self.style.padding_start }
+        if self.style.padding_end_set { right = self.style.padding_end }
     }
     return edges_t{
         left: left,
         right: right,
-        top: n.style.padding_y,
-        bottom: n.style.padding_y,
+        top: self.style.padding_y,
+        bottom: self.style.padding_y,
     }
 }
 
-pub fn resolved_margins(node_t n):edges_t {
+pub fn resolved_padding(node_t n):edges_t {
+    return n.padding()
+}
+
+pub fn node_t.margins(*self):edges_t {
     var left = 0
     var right = 0
-    if n.resolved_direction == direction_t.RTL {
-        if n.style.margin_start_set { right = n.style.margin_start }
-        if n.style.margin_end_set { left = n.style.margin_end }
+    if self.resolved_direction == direction_t.RTL {
+        if self.style.margin_start_set { right = self.style.margin_start }
+        if self.style.margin_end_set { left = self.style.margin_end }
     } else {
-        if n.style.margin_start_set { left = n.style.margin_start }
-        if n.style.margin_end_set { right = n.style.margin_end }
+        if self.style.margin_start_set { left = self.style.margin_start }
+        if self.style.margin_end_set { right = self.style.margin_end }
     }
     return edges_t{left: left, right: right, top: 0, bottom: 0}
+}
+
+pub fn resolved_margins(node_t n):edges_t {
+    return n.margins()
 }
 
 // Integer degree trig for shared transform hit geometry and AABBs. Values are
@@ -8913,6 +9211,10 @@ pub type a11y_node_t = struct {
 }
 
 fn kind_role(kind_t kind):string {
+    var descriptor = widget_desc(kind)
+    if descriptor.registered {
+        return descriptor.role
+    }
     return match kind {
         kind_t.TEXT -> 'text'
         kind_t.BUTTON -> 'button'

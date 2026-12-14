@@ -105,6 +105,14 @@ pub fn invalidate_view_all() {
     invalidate_view()
 }
 
+// Mark the view state as changed without asking the host for a frame. Native
+// request_frame() uses this when it schedules the frame itself.
+pub fn mark_view_changed() {
+    lock_signals(&g_signal_lock)
+    advance_view_serial()
+    unlock_signals(&g_signal_lock)
+}
+
 fn advance_view_serial() {
     g_view_invalidation_serial += 1
     if g_view_invalidation_serial < 0 { g_view_invalidation_serial = 1 }
@@ -186,6 +194,21 @@ pub fn view_dirty_overflowed(string scope):bool {
     for item in state.scopes {
         if item.scope == scope {
             return item.overflow
+        }
+    }
+    return false
+}
+
+pub fn view_dirty_pending(string scope):bool {
+    if scope.len() == 0 {
+        return false
+    }
+    lock_signals(&g_signal_lock)
+    defer unlock_signals(&g_signal_lock)
+    var state = view_dirty_state()
+    for item in state.scopes {
+        if item.scope == scope {
+            return item.overflow || item.paths.len() > 0
         }
     }
     return false

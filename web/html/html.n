@@ -261,10 +261,35 @@ fn anim_name(string prefix, string path):string {
     return 'nax-' + prefix + '-' + path.replace('.', '-')
 }
 
-fn anim_decl(string name, int duration_ms, ui.easing_t easing):string {
+fn anim_direction_css(ui.anim_direction_t direction):string {
+    return match direction {
+        ui.anim_direction_t.NORMAL -> 'normal'
+        ui.anim_direction_t.REVERSE -> 'reverse'
+        ui.anim_direction_t.ALTERNATE -> 'alternate'
+        ui.anim_direction_t.ALTERNATE_REVERSE -> 'alternate-reverse'
+    }
+}
+
+fn anim_decl(string name, int duration_ms, ui.easing_t easing,
+             int delay_ms, int iterations,
+             ui.anim_direction_t direction, bool paused):string {
     var duration = duration_ms
     if duration < 1 { duration = 1 }
-    return name + ' ' + fmt.sprintf('%dms', duration) + ' ' + easing_css(easing) + ' both'
+    var out = name + ' ' + fmt.sprintf('%dms', duration) + ' ' + easing_css(easing)
+    if delay_ms > 0 {
+        out += ' ' + fmt.sprintf('%dms', delay_ms)
+    }
+    if iterations != 1 {
+        out += ' ' + fmt.sprintf('%d', iterations)
+    }
+    if direction != ui.anim_direction_t.NORMAL {
+        out += ' ' + anim_direction_css(direction)
+    }
+    out += ' both'
+    if paused {
+        out += ' paused'
+    }
+    return out
 }
 
 fn transform_css(int ox, int oy, int tx, int ty, float scale, float rotate_deg):string {
@@ -428,6 +453,48 @@ fn transform_anim_easing_high(ui.style_t s, ui.easing_t fallback):ui.easing_t {
     return easing
 }
 
+fn transform_anim_timing(ui.style_t s):ui.anim_t {
+    var out = ui.animate_at(0, 0, 0, 1, ui.easing_t.LINEAR)
+    if anim_is_some(s.offset_x_anim) {
+        match s.offset_x_anim {
+            is ui.anim_t value -> { out = value }
+            is null -> {
+            }
+        }
+    } else if anim_is_some(s.offset_y_anim) {
+        match s.offset_y_anim {
+            is ui.anim_t value -> { out = value }
+            is null -> {
+            }
+        }
+    } else if anim_is_some(s.translate_x_anim) {
+        match s.translate_x_anim {
+            is ui.anim_t value -> { out = value }
+            is null -> {
+            }
+        }
+    } else if anim_is_some(s.translate_y_anim) {
+        match s.translate_y_anim {
+            is ui.anim_t value -> { out = value }
+            is null -> {
+            }
+        }
+    } else if anim_is_some(s.scale_anim) {
+        match s.scale_anim {
+            is ui.anim_t value -> { out = value }
+            is null -> {
+            }
+        }
+    } else if anim_is_some(s.rotate_anim) {
+        match s.rotate_anim {
+            is ui.anim_t value -> { out = value }
+            is null -> {
+            }
+        }
+    }
+    return out
+}
+
 fn transform_offset_from_css(ui.style_t s):string {
     return 'translate(' + px(anim_from(s.offset_x_anim, s.offset_x)) + ',' +
         px(anim_from(s.offset_y_anim, s.offset_y)) + ')'
@@ -514,7 +581,11 @@ fn motion_transform_css(ui.style_t s, string path,
             s, transform_anim_duration_low(s, 1))
         var transform_easing = transform_anim_easing_high(
             s, transform_anim_easing_low(s, ui.easing_t.LINEAR))
-        animations += anim_decl(name, transform_duration, transform_easing)
+        var timing = transform_anim_timing(s)
+        animations += anim_decl(
+            name, transform_duration, transform_easing,
+            timing.delay_ms, timing.iterations, timing.direction, timing.paused,
+        )
     }
     return motion_css_part_t{css: out, animations: animations}
 }
@@ -537,7 +608,10 @@ fn motion_css(ui.node_t n, string path, ref<style_buffer_t> styles):string {
             styles.css += '@keyframes ' + name + '{from{opacity:' + alpha_css(a.from)
             styles.css += '}to{opacity:' + alpha_css(a.to) + '}}'
             if animations.len() > 0 { animations += ',' }
-            animations += anim_decl(name, a.duration_ms, a.easing)
+            animations += anim_decl(
+                name, a.duration_ms, a.easing,
+                a.delay_ms, a.iterations, a.direction, a.paused,
+            )
         }
         is null -> {
         }
@@ -554,7 +628,10 @@ fn motion_css(ui.node_t n, string path, ref<style_buffer_t> styles):string {
             styles.css += '@keyframes ' + name + '{from{background:' + color_css(a.from)
             styles.css += '}to{background:' + color_css(a.to) + '}}'
             if animations.len() > 0 { animations += ',' }
-            animations += anim_decl(name, a.duration_ms, a.easing)
+            animations += anim_decl(
+                name, a.duration_ms, a.easing,
+                a.delay_ms, a.iterations, a.direction, a.paused,
+            )
         }
         is null -> {
         }
@@ -565,7 +642,10 @@ fn motion_css(ui.node_t n, string path, ref<style_buffer_t> styles):string {
             styles.css += '@keyframes ' + name + '{from{color:' + color_css(a.from)
             styles.css += '}to{color:' + color_css(a.to) + '}}'
             if animations.len() > 0 { animations += ',' }
-            animations += anim_decl(name, a.duration_ms, a.easing)
+            animations += anim_decl(
+                name, a.duration_ms, a.easing,
+                a.delay_ms, a.iterations, a.direction, a.paused,
+            )
         }
         is null -> {
         }
@@ -576,7 +656,10 @@ fn motion_css(ui.node_t n, string path, ref<style_buffer_t> styles):string {
             styles.css += '@keyframes ' + name + '{from{border-color:' + color_css(a.from)
             styles.css += '}to{border-color:' + color_css(a.to) + '}}'
             if animations.len() > 0 { animations += ',' }
-            animations += anim_decl(name, a.duration_ms, a.easing)
+            animations += anim_decl(
+                name, a.duration_ms, a.easing,
+                a.delay_ms, a.iterations, a.direction, a.paused,
+            )
         }
         is null -> {
         }
@@ -942,6 +1025,10 @@ fn text_data_attrs(ui.node_t n, string path):string {
 fn a11y_role(ui.node_t n):string {
     if n.a11y_role.len() > 0 {
         return n.a11y_role
+    }
+    var descriptor = ui.widget_desc(n.kind)
+    if descriptor.registered {
+        return descriptor.role
     }
     var kind_role = match n.kind {
         ui.kind_t.GRID -> 'grid'
@@ -2819,7 +2906,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         var missing = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;'
         missing += 'background:' + token_var(ui.color_token_t.TRACK) + ';color:' + token_var(ui.color_token_t.MUTED) + ';'
         missing += 'font-size:13px;'
-        return '<div class="nax-image"' + data_attrs(n, path) + ' role="img" aria-label="' + escape(alt) + '" style="' + frame + '"><img src="' + src + '" alt="' + escape(alt) + '" loading="lazy" draggable="false" style="' + img + '" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="nax-image-missing" hidden style="' + missing + '">missing image</span></div>'
+        return '<div class="nax-image"' + data_attrs(n, path) + ' role="img" aria-label="' + escape(alt) + '" style="' + frame + '"><img src="' + src + '" alt="' + escape(alt) + '" loading="lazy" draggable="false" style="' + img + '"><span class="nax-image-missing" hidden style="' + missing + '">missing image</span></div>'
     }
     if n.kind == ui.kind_t.SVG {
         return render_svg(n, path, styles)
@@ -2854,12 +2941,20 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
 }
 
 pub fn render_root(ui.node_t root):string {
+    return render_root_with_nonce(root, '')
+}
+
+pub fn render_root_with_nonce(ui.node_t root, string nonce):string {
     var styles = new style_buffer_t()
     styles.css = ''
     styles.tooltips = ''
     var resolved = ui.resolve_directions(root)
     var body = render(resolved, '0', styles)
-    return '<style data-naxui-dynamic="1">' + theme_css() + styles.css + '</style><div id="naxui-root"' +
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
+    return '<style data-naxui-dynamic="1"' + nonce_attr + '>' + theme_css() + styles.css + '</style><div id="naxui-root"' +
            direction_attr(resolved.resolved_direction) + '>' + body + styles.tooltips + '</div>'
 }
 
@@ -3051,6 +3146,9 @@ window.__naxuiPwa.error=String(error&&error.message||error);
 })();`
 
 const BASE_JS = `(function(){
+let naxuiNonce="";
+try{naxuiNonce=document.currentScript&&document.currentScript.nonce?document.currentScript.nonce:"";}catch(_error){}
+if(!naxuiNonce){const initialScript=document.querySelector("script[nonce]");if(initialScript){naxuiNonce=initialScript.nonce||"";}}
 let seq=0;
 let sendQueue=Promise.resolve();
 let toastTimers={};
@@ -4369,6 +4467,27 @@ window.__naxuiPatchStats={patched:0,fallback:0,replaced:0,removed:0,lastMode:"no
 }
 return window.__naxuiPatchStats;
 }
+function revealMissingImage(img){
+if(!img||img.tagName!=="IMG"){return;}
+const wrapper=img.closest?img.closest(".nax-image"):null;
+if(!wrapper){return;}
+img.hidden=true;
+const fallback=img.nextElementSibling;
+if(fallback&&fallback.classList&&fallback.classList.contains("nax-image-missing")){
+fallback.hidden=false;
+}
+}
+function bindImageFallbacks(){
+if(!document.__naxuiImageFallbackBound){
+document.__naxuiImageFallbackBound=true;
+document.addEventListener("error",function(event){
+revealMissingImage(event.target);
+},true);
+}
+document.querySelectorAll(".nax-image img").forEach(function(img){
+if(img.complete&&img.naturalWidth===0){revealMissingImage(img);}
+});
+}
 function dynamicStyleElement(){
 return document.querySelector('style[data-naxui-dynamic="1"]');
 }
@@ -4379,6 +4498,7 @@ if(!style){
 const root=document.getElementById("naxui-root");
 style=document.createElement("style");
 style.setAttribute("data-naxui-dynamic","1");
+if(naxuiNonce){style.setAttribute("nonce",naxuiNonce);}
 if(root&&root.parentNode){root.parentNode.insertBefore(style,root);}
 else{document.head.appendChild(style);}
 }
@@ -4472,15 +4592,16 @@ function patchKeyedChildren(el,next){
 const oldInfo=childReconcileInfo(el.childNodes);
 const nextInfo=childReconcileInfo(next.childNodes);
 if(!oldInfo||!nextInfo){return false;}
-if(oldInfo.unkeyed.length!==nextInfo.unkeyed.length){return false;}
+const oldChildren=Array.from(el.childNodes);
+const used=new Set();
 const oldByKey=new Map();
 for(let i=0;i<el.childNodes.length;i+=1){
 const child=el.childNodes[i];
 const key=child.nodeType===1?child.getAttribute("data-key")||"":"";
 if(key){oldByKey.set(key,child);}
 }
+const oldUnkeyed=oldInfo.unkeyed.slice();
 const resolved=[];
-let unkeyedIndex=0;
 for(let i=0;i<next.childNodes.length;i+=1){
 const nextChild=next.childNodes[i];
 const key=nextChild.nodeType===1?nextChild.getAttribute("data-key")||"":"";
@@ -4489,9 +4610,11 @@ const matched=oldByKey.get(key);
 if(matched){oldByKey.delete(key);}
 resolved.push({node:matched||null,next:nextChild});
 } else {
-const matched=oldInfo.unkeyed[unkeyedIndex];
-unkeyedIndex+=1;
-if(!matched||matched.nodeType!==nextChild.nodeType){return false;}
+let matched=null;
+while(oldUnkeyed.length>0){
+const candidate=oldUnkeyed.shift();
+if(candidate.nodeType===nextChild.nodeType){matched=candidate;break;}
+}
 resolved.push({node:matched,next:nextChild});
 }
 }
@@ -4499,6 +4622,7 @@ let ref=el.firstChild;
 for(let i=0;i<resolved.length;i+=1){
 const item=resolved[i];
 const node=item.node||document.importNode(item.next,true);
+used.add(node);
 if(node===ref){
 ref=node.nextSibling;
 } else {
@@ -4506,7 +4630,9 @@ el.insertBefore(node,ref);
 }
 if(item.node&&!patchCompatibleNode(node,item.next,true)){return false;}
 }
-oldByKey.forEach(function(node){node.remove();});
+oldChildren.forEach(function(node){
+if(!used.has(node)){node.remove();}
+});
 return true;
 }
 function patchChildren(el,next,pathMayChange){
@@ -4520,7 +4646,6 @@ next,
 pathMayChange||el.childNodes.length!==next.childNodes.length,
 );
 }
-if(!oldInfo.anyKeyed||!nextInfo.anyKeyed){return false;}
 return patchKeyedChildren(el,next);
 }
 function patchCompatibleNode(el,next,pathMayChange){
@@ -4630,6 +4755,7 @@ syncAllSelects();
 bindHoverTargets();
 bindRatingPreviews();
 bindToastHover();
+bindImageFallbacks();
 const modal=topModal();
 if(modal){
 if(!hadModal){modalReturnFocus=focusBefore;}
@@ -5503,6 +5629,7 @@ syncAllSelects();
 bindHoverTargets();
 bindRatingPreviews();
 bindToastHover();
+bindImageFallbacks();
 restoreScrolling({});
 refreshPopoverLayout();
 const initialModal=topModal();
@@ -5530,15 +5657,23 @@ pub fn page(string title, ui.node_t root):string {
 }
 
 pub fn page_with_csrf(string title, ui.node_t root, string csrf_token):string {
+    return page_with_csrf_nonce(title, root, csrf_token, '')
+}
+
+pub fn page_with_csrf_nonce(string title, ui.node_t root, string csrf_token, string nonce):string {
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
     var out = '<!doctype html><html lang="zh"><head><meta charset="utf-8">'
     out += PWA_HEAD + PWA_HEAD_LINKS
     if csrf_token.len() > 0 {
         out += '<meta name="naxui-csrf-token" content="' + escape(csrf_token) + '">'
     }
     out += '<title>' + escape(title) + '</title>'
-    out += '<style>' + base_css() + '</style></head><body>'
-    out += render_root(root)
-    out += '<script>' + BASE_JS + PWA_JS + '</script></body></html>'
+    out += '<style' + nonce_attr + '>' + base_css() + '</style></head><body>'
+    out += render_root_with_nonce(root, nonce)
+    out += '<script' + nonce_attr + '>' + BASE_JS + PWA_JS + '</script></body></html>'
     return out
 }
 
@@ -5569,13 +5704,21 @@ const AUTH_CSS = `
 }`
 
 pub fn login_page(string title, string csrf_token, string error_message):string {
+    return login_page_nonce(title, csrf_token, error_message, '')
+}
+
+pub fn login_page_nonce(string title, string csrf_token, string error_message, string nonce):string {
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
     var out = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     out += PWA_HEAD + PWA_HEAD_LINKS
     if csrf_token.len() > 0 {
         out += '<meta name="naxui-csrf-token" content="' + escape(csrf_token) + '">'
     }
     out += '<title>' + escape(title) + ' · Sign in</title>'
-    out += '<style>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body class="nax-login-body">'
+    out += '<style' + nonce_attr + '>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body class="nax-login-body">'
     out += '<main class="nax-login-page"><section class="nax-login-card" aria-labelledby="nax-login-title">'
     out += '<h1 id="nax-login-title">Sign in</h1>'
     out += '<p class="nax-login-subtitle">' + escape(title) + '</p>'
@@ -5591,25 +5734,33 @@ pub fn login_page(string title, string csrf_token, string error_message):string 
     out += '<div class="nax-login-field"><label for="nax-password">Password</label>'
     out += '<input id="nax-password" name="password" type="password" autocomplete="current-password" required></div>'
     out += '<button class="nax-login-submit" type="submit">Sign in</button>'
-    out += '</form></section></main><script>' + PWA_JS + '</script></body></html>'
+    out += '</form></section></main><script' + nonce_attr + '>' + PWA_JS + '</script></body></html>'
     return out
 }
 
 pub fn page_with_auth(string title, ui.node_t root, string csrf_token, string username):string {
+    return page_with_auth_nonce(title, root, csrf_token, username, '')
+}
+
+pub fn page_with_auth_nonce(string title, ui.node_t root, string csrf_token, string username, string nonce):string {
+    var nonce_attr = ''
+    if nonce.len() > 0 {
+        nonce_attr = ' nonce="' + escape(nonce) + '"'
+    }
     var out = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     out += PWA_HEAD + PWA_HEAD_LINKS
     if csrf_token.len() > 0 {
         out += '<meta name="naxui-csrf-token" content="' + escape(csrf_token) + '">'
     }
     out += '<title>' + escape(title) + '</title>'
-    out += '<style>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body>'
+    out += '<style' + nonce_attr + '>' + BASE_CSS + auth_primary_css() + AUTH_CSS + '</style></head><body>'
     out += '<header class="nax-authbar"><span class="nax-auth-user">Signed in as <strong>' + escape(username) + '</strong></span>'
     out += '<form method="post" action="/logout">'
     if csrf_token.len() > 0 {
         out += '<input type="hidden" name="csrf_token" value="' + escape(csrf_token) + '">'
     }
     out += '<button type="submit">Sign out</button></form></header>'
-    out += render_root(root)
-    out += '<script>' + BASE_JS + PWA_JS + '</script></body></html>'
+    out += render_root_with_nonce(root, nonce)
+    out += '<script' + nonce_attr + '>' + BASE_JS + PWA_JS + '</script></body></html>'
     return out
 }

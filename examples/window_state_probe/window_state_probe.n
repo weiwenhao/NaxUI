@@ -59,7 +59,7 @@ fn report(string label, bool ok) {
     }
     var mode = native.window_mode(0) as int
     println(fmt.sprintf(
-        'window-state-probe action=%s result=%s detail=%s mode=%d mode_name=%s known=%d x=%d y=%d borderless=%d width=%d height=%d backend=%s present=%s verified=%d',
+        'window-state-probe action=%s result=%s detail=%s mode=%d mode_name=%s known=%d x=%d y=%d borderless=%d width=%d height=%d title=%s backend=%s present=%s verified=%d',
         label,
         result,
         detail,
@@ -71,6 +71,7 @@ fn report(string label, bool ok) {
         borderless,
         native.window_width(0),
         native.window_height(0),
+        native.window_title(0),
         native.backend_name(),
         native.present_backend_name(),
         verified,
@@ -115,6 +116,9 @@ fn main() {
                 } else if k.key == 1001 {
                     label = 'report-left'
                     ok = true
+                } else if k.key == 1007 {
+                    label = 'title'
+                    ok = native.set_window_title(0, 'NaxUI-Window-State-Renamed')
                 } else if k.key == 27 {
                     label = 'escape'
                     native.set_window_borderless(0, false)

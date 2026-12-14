@@ -652,6 +652,13 @@ fn paint_hash_anim(layout_hash_t h, anim_t? value):layout_hash_t {
             out = layout_hash_int(out, a.duration_ms)
             out = layout_hash_int(out, a.start_ms)
             out = layout_hash_int(out, a.easing as int)
+            out = layout_hash_int(out, a.delay_ms)
+            out = layout_hash_int(out, a.iterations)
+            out = layout_hash_int(out, a.direction as int)
+            var paused = 0
+            if a.paused { paused = 1 }
+            out = layout_hash_int(out, paused)
+            out = layout_hash_int(out, a.paused_at_ms)
             return out
         }
         is null -> {
@@ -669,6 +676,13 @@ fn paint_hash_color_anim(layout_hash_t h, color_anim_t? value):layout_hash_t {
             out = layout_hash_int(out, a.duration_ms)
             out = layout_hash_int(out, a.start_ms)
             out = layout_hash_int(out, a.easing as int)
+            out = layout_hash_int(out, a.delay_ms)
+            out = layout_hash_int(out, a.iterations)
+            out = layout_hash_int(out, a.direction as int)
+            var paused = 0
+            if a.paused { paused = 1 }
+            out = layout_hash_int(out, paused)
+            out = layout_hash_int(out, a.paused_at_ms)
             return out
         }
         is null -> {
@@ -1590,6 +1604,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             if replay_virtual_row(n, b, at_ms, parent_alpha, offset_x, offset_y) { return }
         }
     }
+    var descriptor = widget_desc(n.kind)
     if n.kind == kind_t.TOAST && (b.w <= 0 || b.h <= 0) {
         return
     }
@@ -1643,7 +1658,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
     if bg.a > 0 {
         c.rect(x, y, b.w, b.h, n.style.radius, bg)
     }
-    if !n.disabled && (n.kind == kind_t.BUTTON || n.kind == kind_t.PRIMARY_BUTTON) &&
+    if !n.disabled && descriptor.registered && descriptor.control == widget_control_t.BUTTON &&
        hovered_path(hover_chain, b.path) {
         // Astryx applies --color-overlay-hover across the whole control through
         // a background-color layer, so the hover wash covers the full face

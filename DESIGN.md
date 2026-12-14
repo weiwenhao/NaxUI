@@ -240,7 +240,7 @@ transition 也是显式值语义：
 - `transition_t` 记录 duration/easing 与 background、foreground、border、opacity、transform 开关；只有显式 `.transition(...)` 的节点参与，普通控件不默认动。
 - `transition_tree(previous, next, at_ms)` 按 sibling index/kind 匹配节点，以 `previous` 在 `at_ms` 的当前视觉值作为起点，目标是 `next` 的状态值。状态树仍是唯一真源；快速更新会从当前插值值重新出发，不保留旧动画，也不创建宿主 timer。数值/颜色插值由已有 `ui.clock`/motion clock 驱动，Native 在动画期间继续按当前逻辑状态处理输入。
 - Web 只序列化 CSS transition；`prefers-reduced-motion: reduce` 下关闭 transition 并立即显示目标。Native 从平台 motion setting 调用 `ui.set_motion_reduced`，reduced motion 时 `transition_tree` 直接返回目标树。结束值精确等于状态目标值，不依赖浮点累加或 DOM retention。
-- 未实现任意 CSS transition-property 列表、delay、per-property duration、spring/keyframe timeline 或布局尺寸动画；这些边界不改变现有 overlay/scroll/form 事件和焦点契约。
+- 未实现任意 CSS transition-property 列表、per-property duration、spring 或多关键帧 timeline 或布局尺寸动画；显式 `anim_t`/`color_anim_t` 已有 delay、有限 repeat、方向、pause/resume、cancel 和 reduced-motion 终值语义。这些边界不改变现有 overlay/scroll/form 事件和焦点契约。
 
 ### 5.2 富文本 runs：值语义、真实 advance 与显式回退
 
@@ -491,7 +491,8 @@ blocker 见对应 bring-up 文档。
 公开规格是值语义的 `window_spec_t { title, width, height, view: fn(): ui.node_t }`。
 `native.run_windows([window_spec_t])` 和等价的 `run_all` 按数组下标创建真实 OS
 窗口，id 为 `[0, 15]` 内稳定下标；`window_title/width/height(id)` 提供 id 到
-title/size 的查询映射。`native.close_window(id)`、`focus_window(id)`、
+title/size 的查询映射，`set_window_title(id, title)` 更新运行时标题并返回成功
+或 fail-closed。`native.close_window(id)`、`focus_window(id)`、
 `window_count()`、`window_exists(id)` 和显式 `quit()` 管理生命周期。
 `native.run(title,w,h,view)` 保留为兼容包装，严格等价于一个 id 0 的 window spec。
 

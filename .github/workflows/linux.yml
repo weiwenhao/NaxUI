@@ -35,6 +35,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -78,6 +79,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -104,6 +106,7 @@ jobs:
           bash -n tests/smoke/event_linux_smoke.sh
           bash -n tests/smoke/scroll_interaction_linux_smoke.sh
           bash -n tests/smoke/keyboard_linux_smoke.sh
+          bash -n tests/smoke/layout_scope_linux_smoke.sh
           bash -n tests/smoke/multiwindow_linux_smoke.sh
           bash -n tests/smoke/monitor_linux_smoke.sh
           bash -n tests/smoke/transform_linux_smoke.sh
@@ -114,11 +117,13 @@ jobs:
           bash -n tests/smoke/wayland_atspi_smoke_inner.sh
           bash -n tests/smoke/fcitx5_ime_smoke.sh
           bash -n tests/smoke/fcitx5_ime_smoke_inner.sh
+          bash -n scripts/audit-linux-orca-a11y.sh
           python3 - <<'PY'
           import pathlib
 
           for name in (
               "atspi_a11y_probe.py",
+              "atspi_action_probe.py",
               "atspi_focus_action_probe.py",
               "atspi_text_write_probe.py",
               "linux_a11y_query.py",
@@ -184,6 +189,7 @@ jobs:
 
       - name: Install sanitizer prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential
 
@@ -202,6 +208,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -292,6 +299,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -348,6 +356,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -413,6 +422,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -437,6 +447,17 @@ jobs:
 
       - name: Native Xvfb smoke (resize and expose)
         run: ./tests/smoke/native_smoke.sh
+
+      - name: Build Linux layout-scope probe
+        run: |
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            examples/layout_scope_probe/layout_scope_probe.n \
+            build-linux/layout-scope-probe
+
+      - name: Linux layout-scope incremental Xvfb smoke
+        env:
+          NAXUI_SCOPE_SMOKE_BIN: ${{ github.workspace }}/build-linux/layout-scope-probe
+        run: ./tests/smoke/layout_scope_linux_smoke.sh
 
       - name: Build Linux multiwindow example
         run: |
@@ -564,6 +585,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \
@@ -626,6 +648,7 @@ jobs:
 
       - name: Install Linux prerequisites
         run: |
+          sudo bash scripts/ci/disable-unavailable-apt-repos.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake curl tar patch xvfb weston dbus-daemon \

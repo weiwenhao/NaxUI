@@ -10,6 +10,12 @@ int g_text_measure_calls = 0
 int g_text_metric_calls = 0
 int g_rich_metric_calls = 0
 
+test 'integer constant folding preserves the 64-bit range' {
+    testing.assert((-9223372036854775807 - 1) < 0)
+    testing.assert((-9223372036854775807 - 1) != 0)
+    testing.assert((9223372036854775807 - 1) > 0)
+}
+
 fn counting_text_measure(string s, int size, int weight):int {
     g_text_measure_calls += 1
     return ui.char_count(s) * size + weight / 100
@@ -415,6 +421,72 @@ test 'paint through canvas interface' {
     testing.assert(fake.rects >= 3)
     testing.assert(fake.texts == 1)
     testing.assert(fake.last_text == 'NaxUI')
+}
+
+test 'widget descriptors keep controls on one semantic contract' {
+    var button = ui.widget_desc(ui.kind_t.BUTTON)
+    var primary = ui.widget_desc(ui.kind_t.PRIMARY_BUTTON)
+    var input = ui.widget_desc(ui.kind_t.INPUT)
+    var checkbox = ui.widget_desc(ui.kind_t.CHECKBOX)
+    testing.assert(button.registered)
+    testing.assert(primary.registered)
+    testing.assert(input.registered)
+    testing.assert(checkbox.registered)
+    testing.assert(button.control == primary.control)
+    testing.assert(button.role == 'button')
+    testing.assert(input.role == 'textbox')
+    testing.assert(checkbox.role == 'checkbox')
+    testing.assert(button.hit_target)
+    testing.assert(input.hit_target)
+    testing.assert(checkbox.hit_target)
+    testing.assert(button.focusable)
+    testing.assert(input.focusable)
+    testing.assert(checkbox.focusable)
+    testing.assert(input.editable)
+    testing.assert(!button.editable)
+    testing.assert(!checkbox.editable)
+
+    var root = ui.column().with_children([
+        ui.button('Run'),
+        ui.input('Name'),
+        ui.checkbox('Done', false),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    var hits = ui.hit_test(root, b)
+    var saw_button = false
+    var saw_input = false
+    var saw_checkbox = false
+    var button_focusable = false
+    var input_editable = false
+    var checkbox_focusable = false
+    for hit in hits {
+        if hit.path == '0.0' {
+            saw_button = true
+            button_focusable = hit.focusable
+        }
+        if hit.path == '0.1' {
+            saw_input = true
+            input_editable = hit.editable
+        }
+        if hit.path == '0.2' {
+            saw_checkbox = true
+            checkbox_focusable = hit.focusable
+        }
+    }
+    testing.assert(saw_button)
+    testing.assert(saw_input)
+    testing.assert(saw_checkbox)
+    testing.assert(button_focusable)
+    testing.assert(input_editable)
+    testing.assert(checkbox_focusable)
+    testing.assert(ui.default_role(ui.button('Run')) == 'button')
+    testing.assert(ui.default_role(ui.input('Name')) == 'textbox')
+    testing.assert(ui.default_role(ui.checkbox('Done', false)) == 'checkbox')
+
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, b, canvas, 400, 300)
+    testing.assert(fake.texts >= 3)
 }
 
 test 'html escapes and wires events' {
@@ -1336,7 +1408,10 @@ test 'tracked layout does not reuse a scope across context revisions' {
 test 'tracked layout rehashes ancestors in a deep tree' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
-    var depth = 4
+    // The base column plus each wrapper is one measured level. With this
+    // depth the leaf lands exactly at the guard boundary; one more wrapper
+    // would be rejected before its fingerprint is recorded.
+    var depth = ui.layout_max_depth() - 2
     var root = ui.column().with_children([
         ui.text('deep leaf').font(12),
         ui.text('sibling-0').font(12),
@@ -1383,6 +1458,91 @@ test 'tracked layout rehashes ancestors in a deep tree' {
     testing.assert(second.children[1].y == first.children[1].y)
     testing.assert(second.children[1].w == first.children[1].w)
     testing.assert(second.children[0].w >= first.children[0].w)
+}
+
+test 'layout depth guard fails closed before stack exhaustion' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var max_depth = ui.layout_max_depth()
+    testing.assert(max_depth >= 16)
+
+    var safe = ui.text('safe leaf')
+    var level = 1
+    for level < max_depth {
+        safe = ui.column().with_children([safe])
+        level += 1
+    }
+    var safe_box = ui.layout(safe, 0, 0, 300)
+    testing.assert(!ui.layout_depth_exceeded())
+    testing.assert(safe_box.w > 0)
+    testing.assert(safe_box.children.len() > 0)
+
+    var deep = ui.text('deep leaf')
+    level = 1
+    for level <= max_depth {
+        deep = ui.column().with_children([deep])
+        level += 1
+    }
+    var deep_box = ui.layout(deep, 0, 0, 300)
+    testing.assert(ui.layout_depth_exceeded())
+    testing.assert(deep_box.w == 0)
+    testing.assert(deep_box.h == 0)
+    testing.assert(deep_box.children.len() == 0)
+
+    var viewport_box = ui.layout_viewport(deep, 0, 0, 300, 240)
+    testing.assert(ui.layout_depth_exceeded())
+    testing.assert(viewport_box.w == 0)
+    testing.assert(viewport_box.h == 0)
+
+    var reset_box = ui.layout(safe, 0, 0, 300)
+    testing.assert(!ui.layout_depth_exceeded())
+    testing.assert(reset_box.w > 0)
+}
+
+test 'layout depth guard covers row and grid recursion' {
+    var max_depth = ui.layout_max_depth()
+    var kind = 0
+    for kind < 3 {
+        var safe = ui.text('safe leaf')
+        var level = 1
+        for level < max_depth {
+            if kind == 0 {
+                safe = ui.column().with_children([safe])
+            } else if kind == 1 {
+                safe = ui.row().with_children([safe])
+            } else {
+                safe = ui.grid(1).with_children([safe])
+            }
+            level += 1
+        }
+        var safe_box = ui.layout(safe, 0, 0, 300)
+        testing.assert(!ui.layout_depth_exceeded())
+        testing.assert(safe_box.w > 0)
+        testing.assert(safe_box.children.len() > 0)
+
+        var deep = ui.text('deep leaf')
+        level = 1
+        for level <= max_depth {
+            if kind == 0 {
+                deep = ui.column().with_children([deep])
+            } else if kind == 1 {
+                deep = ui.row().with_children([deep])
+            } else {
+                deep = ui.grid(1).with_children([deep])
+            }
+            level += 1
+        }
+        var deep_box = ui.layout(deep, 0, 0, 300)
+        testing.assert(ui.layout_depth_exceeded())
+        testing.assert(deep_box.w == 0)
+        testing.assert(deep_box.h == 0)
+        testing.assert(deep_box.children.len() == 0)
+
+        var reset_box = ui.layout(safe, 0, 0, 300)
+        testing.assert(!ui.layout_depth_exceeded())
+        testing.assert(reset_box.w > 0)
+        kind += 1
+    }
 }
 
 test 'scoped layout benchmark rehashes one leaf path instead of the full tree' {

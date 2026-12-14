@@ -1,7 +1,9 @@
 # NaxUI Web Backend Threat Model
 
-Status: P0-7 baseline, reviewed against `web/web.n` and
-`web/html/html.n` on main `6e97b55`.
+Status: P0-7 implemented, reviewed against `web/web.n`, `web/html/html.n`,
+`web/secure_private.n`, `web/secure_private.windows_amd64.n`, and
+`web/win32_secure.c` on main `21a014e` plus the CSP nonce branch
+(2026-12-14).
 
 ## 1. Scope and deployment assumptions
 
@@ -74,14 +76,21 @@ or SVG content reaches the DOM as markup.
   external `href`/`src`, entities and DOCTYPE are rejected in `core/svg.n`.
 - Markdown is rendered as NaxUI nodes, not raw HTML; the fuzz corpus asserts
   that user text containing `<script>` is escaped.
-- The CSP uses `default-src 'self'`, `frame-ancestors 'none'`,
-  `base-uri 'none'`, and `form-action 'self'`.
+- Every full HTML response generates a fresh 32-byte nonce and emits it on the
+  base `<style>`, the dynamic `<style data-naxui-dynamic="1">`, and the client
+  `<script>`. `csp_policy()` uses the same nonce in `style-src` and
+  `script-src`; no `'unsafe-inline'` remains in either directive.
+- `script-src-attr 'none'` blocks inline event handlers. Image error fallback
+  is installed through a capture-phase `error` listener instead of
+  `onerror="..."`.
+- The CSP also sets `default-src 'self'`, `frame-ancestors 'none'`,
+  `object-src 'none'`, `base-uri 'none'`, and `form-action 'self'`.
 
-**Residual risk:** the CSP still allows `'unsafe-inline'` for scripts and
-styles because the shipped client script and dynamic style block are inline.
-An HTML injection that survives escaping would therefore execute. Removing
-`unsafe-inline` requires nonce/hash plumbing in `page_with_csrf()` and is a
-P1 hardening item, not evidence of an existing injection.
+**Residual risk:** `style-src-attr 'unsafe-inline'` is still required because
+the renderer emits many `style="..."` attributes. This does not permit inline
+scripts or event handlers, but an HTML injection that survives escaping could
+still alter presentation. Migrating style attributes to generated classes or
+hashes is a P1 hardening item, not evidence of an existing injection.
 
 ### 4.2 Cross-site request forgery (CSRF)
 
@@ -118,7 +127,11 @@ logout/expiry.
 - Sessions expire after `DEFAULT_SESSION_TTL_SECS = 1800` (configurable), and
   the map is capped at `MAX_SESSIONS = 512` with oldest-entry eviction.
 - Authenticated sessions are persisted atomically with `0600`/`0700`
-  permissions on POSIX (`ensure_private_dir`, `write_private_file`).
+  permissions on POSIX (`ensure_private_dir`, `write_private_file`). On
+  Windows the same functions use a protected DACL granting only the process
+  user, `LOCAL SYSTEM`, and `BUILTIN\Administrators`; inherited `Users`
+  grants are replaced, temporary files are created with the DACL, and a
+  second standard local user is denied in the Windows NTFS CI test.
 
 **Residual risk:** there is no idle-versus-absolute TTL distinction, no
 per-user session limit, and no token rotation on privilege change beyond
@@ -204,6 +217,10 @@ paths, addresses and usernames.
    unknown prefixes.
 5. Logout/login always emits a fresh token and deletes the previous session.
 6. `MAX_SESSIONS` eviction never leaves the map above the cap.
+7. A full HTML response has matching per-response nonces on every `<style>`
+   and `<script>`, and no inline script handler.
+8. A strict-CSP browser accepts the initial and patched dynamic stylesheet
+   without a console violation.
 
 The deterministic corpus in `tests/fuzz/fuzz.n` covers invariant 1 for
 markdown/rich text/HTML and the SVG fail-closed cases. Invariants 2-6 remain
@@ -211,7 +228,8 @@ covered by `tests/web/e2e` and should be extended with proxy-level tests.
 
 ## 6. Recommended P1 follow-ups
 
-- Remove `'unsafe-inline'` from the CSP by adding per-response nonces/hashes.
+- Migrate the remaining inline `style="..."` attributes to generated classes
+  or hashes, then remove `style-src-attr 'unsafe-inline'`.
 - Add login rate limiting and lockout/backoff.
 - Add explicit request-body and header size limits in the HTTP server, plus a
   slowloris regression test.

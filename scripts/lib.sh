@@ -70,6 +70,26 @@ naxui_run_nax_test_suite() {
         return 1
     fi
 
+    local summary_count summary_total test_lines last_index last_total
+    summary_count="$(grep -Ec '^All [0-9][0-9]* tests passed\.$' "$output" || true)"
+    if [[ "$summary_count" -ne 1 ]]; then
+        echo "error: expected exactly one final 'All N tests passed.' summary for ${path}; found ${summary_count}" >&2
+        echo "       captured output: ${output}" >&2
+        return 1
+    fi
+    summary_total="$(sed -n 's/^All \([0-9][0-9]*\) tests passed\.$/\1/p' "$output" | tail -n 1)"
+    test_lines="$(grep -Ec '^Test \[[0-9][0-9]*/[0-9][0-9]*\]' "$output" || true)"
+    last_index="$(sed -n 's/^Test \[\([0-9][0-9]*\)\/[0-9][0-9]*\].*/\1/p' "$output" | tail -n 1)"
+    last_total="$(sed -n 's/^Test \[[0-9][0-9]*\/\([0-9][0-9]*\)\].*/\1/p' "$output" | tail -n 1)"
+    if [[ "$test_lines" -ne "$summary_total" ||
+          "$last_index" != "$summary_total" ||
+          "$last_total" != "$summary_total" ]]; then
+        echo "error: nax test summary does not account for every test in ${path}" >&2
+        echo "       summary=${summary_total} test_lines=${test_lines} last=${last_index}/${last_total}" >&2
+        echo "       captured output: ${output}" >&2
+        return 1
+    fi
+
     rm -f "$output"
 }
 

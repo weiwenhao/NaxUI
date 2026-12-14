@@ -96,18 +96,75 @@ assert_not_wildcard_listener() {
 assert_security_headers() {
     local file="$1"
     local label="$2"
-    local header
+    local require_nonce="${3:-1}"
+    local csp
+    csp="$(awk 'BEGIN{IGNORECASE=1} /^Content-Security-Policy:/{sub(/^[^:]*:[ ]*/, ""); gsub(/\r/, ""); print; exit}' "${file}")"
+    if [[ -z "${csp}" ]]; then
+        echo "error: ${label} is missing Content-Security-Policy" >&2
+        cat "${file}" >&2
+        exit 1
+    fi
     for header in \
         'x-frame-options: DENY' \
         'referrer-policy: same-origin' \
-        'permissions-policy: camera=(), microphone=(), geolocation=()' \
-        "content-security-policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"; do
+        'permissions-policy: camera=(), microphone=(), geolocation=()'; do
         if ! grep -Fqi "${header}" "${file}"; then
             echo "error: ${label} is missing security header: ${header}" >&2
             cat "${file}" >&2
             exit 1
         fi
     done
+    for fragment in \
+        "default-src 'self'" \
+        "img-src 'self' data:" \
+        "frame-ancestors 'none'" \
+        "base-uri 'none'" \
+        "form-action 'self'" \
+        "style-src-attr 'unsafe-inline'" \
+        "script-src-attr 'none'" \
+        "object-src 'none'"; do
+        if ! grep -Fq "${fragment}" <<<"${csp}"; then
+            echo "error: ${label} CSP is missing: ${fragment}" >&2
+            echo "${csp}" >&2
+            exit 1
+        fi
+    done
+    if grep -Eq "(^|; )style-src [^;]*'unsafe-inline'" <<<"${csp}"; then
+        echo "error: ${label} style-src still allows unsafe-inline" >&2
+        exit 1
+    fi
+    if grep -Eq "(^|; )script-src [^;]*'unsafe-inline'" <<<"${csp}"; then
+        echo "error: ${label} script-src still allows unsafe-inline" >&2
+        exit 1
+    fi
+    if [[ "${require_nonce}" == "1" ]] && ! grep -Eq "(^|; )style-src [^;]*'nonce-[0-9a-f]{64}'" <<<"${csp}"; then
+        echo "error: ${label} style-src is missing a per-response nonce" >&2
+        exit 1
+    fi
+    if [[ "${require_nonce}" == "1" ]] && ! grep -Eq "(^|; )script-src [^;]*'nonce-[0-9a-f]{64}'" <<<"${csp}"; then
+        echo "error: ${label} script-src is missing a per-response nonce" >&2
+        exit 1
+    fi
+}
+
+assert_fragment_style_nonce() {
+    local headers="$1"
+    local body="$2"
+    local label="$3"
+    local csp
+    local nonce
+    csp="$(awk 'BEGIN{IGNORECASE=1} /^Content-Security-Policy:/{sub(/^[^:]*:[ ]*/, ""); gsub(/\r/, ""); print; exit}' "${headers}")"
+    nonce="$(sed -n "s/.*style-src [^;]*'nonce-\([0-9a-f]\{64\}\)'.*/\1/p" <<<"${csp}")"
+    if [[ -z "${nonce}" ]]; then
+        echo "error: ${label} style-src is missing a per-response nonce" >&2
+        cat "${headers}" >&2
+        exit 1
+    fi
+    if ! grep -Fq "<style data-naxui-dynamic=\"1\" nonce=\"${nonce}\">" "${body}"; then
+        echo "error: ${label} fragment is missing the response style nonce" >&2
+        cat "${body}" >&2
+        exit 1
+    fi
 }
 
 assert_resource_headers() {
@@ -152,7 +209,8 @@ fi
 assert_resource_headers "${health_headers}" "GET /health" "no-store"
 
 header_file="${TMPDIR_SMOKE}/index.headers"
-curl -s -D "${header_file}" -o /dev/null -c "${COOKIE_JAR}" "http://127.0.0.1:${PORT}/"
+page_file="${TMPDIR_SMOKE}/index.html"
+curl -s -D "${header_file}" -o "${page_file}" -c "${COOKIE_JAR}" "http://127.0.0.1:${PORT}/"
 content_type_count="$(awk 'BEGIN{IGNORECASE=1} /^Content-Type:/{n++} END{print n+0}' "${header_file}")"
 content_type_value="$(awk 'BEGIN{IGNORECASE=1} /^Content-Type:/{sub(/^[^:]*:[ ]*/, ""); gsub(/\r/, ""); print; exit}' "${header_file}")"
 if [[ "${content_type_count}" != "1" || "${content_type_value}" != "text/html; charset=utf-8" ]]; then
@@ -169,7 +227,30 @@ if grep -Eqi '^Set-Cookie: .*; Secure' "${header_file}"; then
 fi
 assert_security_headers "${header_file}" "default GET /"
 
-page="$(curl -sf -b "${COOKIE_JAR}" "http://127.0.0.1:${PORT}/")"
+page="$(cat "${page_file}")"
+csp="$(awk 'BEGIN{IGNORECASE=1} /^Content-Security-Policy:/{sub(/^[^:]*:[ ]*/, ""); gsub(/\r/, ""); print; exit}' "${header_file}")"
+style_nonce="$(sed -n "s/.*style-src [^;]*'nonce-\([0-9a-f]\{64\}\)'.*/\1/p" <<<"${csp}")"
+script_nonce="$(sed -n "s/.*script-src [^;]*'nonce-\([0-9a-f]\{64\}\)'.*/\1/p" <<<"${csp}")"
+if [[ -z "${style_nonce}" || -z "${script_nonce}" ]]; then
+    echo "error: page CSP does not contain style/script nonces" >&2
+    exit 1
+fi
+if ! grep -Fq "<style nonce=\"${style_nonce}\">" <<<"${page}"; then
+    echo "error: page style element does not carry the response nonce" >&2
+    exit 1
+fi
+if ! grep -Fq "<style data-naxui-dynamic=\"1\" nonce=\"${style_nonce}\">" <<<"${page}"; then
+    echo "error: dynamic style element does not carry the response nonce" >&2
+    exit 1
+fi
+if ! grep -Fq "<script nonce=\"${script_nonce}\">" <<<"${page}"; then
+    echo "error: page script element does not carry the response nonce" >&2
+    exit 1
+fi
+if grep -Eo '<script[^>]*>' <<<"${page}" | grep -vq 'nonce='; then
+    echo "error: page contains a script element without a nonce" >&2
+    exit 1
+fi
 if ! grep -q 'data-scroll="1"' <<<"${page}"; then
     echo "error: scroll container was not rendered" >&2
     exit 1
@@ -307,7 +388,8 @@ if ! grep -q 'scroll-total 40' <<<"${after_scroll}"; then
     echo "error: scroll event did not reach on_scroll" >&2
     exit 1
 fi
-assert_security_headers "${event_headers}" "POST /event"
+assert_security_headers "${event_headers}" "POST /event" "1"
+assert_fragment_style_nonce "${event_headers}" "${event_body_file}" "POST /event"
 after_negative="$(curl -sf -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -X POST \
     -H "Origin: ${origin}" -H "X-CSRF-Token: ${csrf_token}" \
     --data 'path=0.1&event=scroll&value=-10' \
@@ -326,7 +408,7 @@ if [[ "${missing_status}" != "403" ]] || ! grep -q 'missing CSRF token' "${TMPDI
     echo "error: expected missing-token POST to return 403, got ${missing_status}: $(cat "${TMPDIR_SMOKE}/missing.body")" >&2
     exit 1
 fi
-assert_security_headers "${missing_headers}" "rejected POST /event"
+assert_security_headers "${missing_headers}" "rejected POST /event" "0"
 
 forged_status="$(curl -s -o "${TMPDIR_SMOKE}/forged.body" -w '%{http_code}' \
     -b "${COOKIE_JAR}" -X POST -H "Origin: ${origin}" \
@@ -357,7 +439,8 @@ if [[ "${reset_status}" != "200" ]]; then
     echo "error: expected POST /session/reset to return 200, got ${reset_status}: $(cat "${reset_body_file}")" >&2
     exit 1
 fi
-assert_security_headers "${reset_headers}" "POST /session/reset"
+assert_security_headers "${reset_headers}" "POST /session/reset" "1"
+assert_fragment_style_nonce "${reset_headers}" "${reset_body_file}" "POST /session/reset"
 
 NAXUI_WEB_BIND_ADDR=0.0.0.0 "${BIN}" "${REMOTE_PORT}" >"${TMPDIR_SMOKE}/remote.log" 2>&1 &
 SERVER_PID_REMOTE=$!

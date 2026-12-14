@@ -227,6 +227,16 @@ try {
     Assert-Shot 'borderless-off.png' 'standard frame restored' | Out-Null
     Write-Host "PASS borderless-off probe=$line style=0x$($style.ToString('x'))"
 
+    $line = Invoke-StateKey 0x2E 'title'
+    Assert-ProbeField $line 'result' 'ok'
+    Assert-ProbeField $line 'detail' 'none'
+    Assert-ProbeField $line 'title' 'NaxUI-Window-State-Renamed'
+    $actualTitle = Get-WindowTitle $script:hwnd
+    if ($actualTitle -ne 'NaxUI-Window-State-Renamed') {
+        Fail-Assertion "title: window text is '$actualTitle', expected NaxUI-Window-State-Renamed"
+    }
+    Write-Host "PASS title runtime=$actualTitle"
+
     $line = Invoke-StateKey 0x26 'minimize'
     Assert-ProbeField $line 'result' 'ok'
     Assert-ProbeField $line 'detail' 'none'
