@@ -77,10 +77,11 @@ const LAYOUT_LEAF_CACHE_WAYS = 4
 const LAYOUT_LEAF_CACHE_SETS = LAYOUT_LEAF_CACHE_CAPACITY / LAYOUT_LEAF_CACHE_WAYS
 const LAYOUT_PATH_TABLE_CAPACITY = 131072
 const LAYOUT_SCOPE_TABLE_CAPACITY = 64
-// Calibrated from the real macOS arm64 test binary, not just static frame
-// arithmetic. Depth 55 passed and 56 crashed in the column path; row and grid
-// frames are heavier, so the shared limit keeps a conservative margin.
-const LAYOUT_MAX_DEPTH = 40
+// Nax runs `main` on roughly half of the native stack (about 4 MB on macOS),
+// so this guard must cover the heavier X-mode frames, not just the old scalar
+// path. An arm64 frame audit puts grid arrange near 3.7 MB at 40 levels before
+// runner overhead; 32 keeps a conservative margin under the shared stack.
+const LAYOUT_MAX_DEPTH = 32
 
 int g_layout_measure_depth = 0
 int g_layout_arrange_depth = 0
@@ -1462,27 +1463,74 @@ fn layout_key_lookup(string path):layout_hash_t? {
 }
 
 fn layout_cache_prepare(node_t n, string path):layout_hash_t {
-    var h = layout_node_hash(n)
+    // Preparation runs on arbitrary user trees, including trees deeper than
+    // the layout recursion guard. Keep it off the call stack so depth fails
+    // closed through the guard instead of exhausting the stack first.
+    var nodes = vec<node_t>.cap_of(16)
+    var paths = vec<string>.cap_of(16)
+    var nexts = vec<int>.cap_of(16)
+    var hashes = vec<layout_hash_t>.cap_of(16)
+    var root_hash = layout_node_hash(n)
     // Resolved direction can be inherited from an ancestor, so it belongs in
     // the per-path subtree key rather than the raw root fingerprint.
-    h = layout_hash_int(h, n.resolved_direction as int)
-    h = layout_hash_int(h, n.resolved_text_direction as int)
-    h = layout_hash_int(h, n.children.len())
-    var i = 0
-    for i < n.children.len() {
-        var child_path = path + '.' + decimal(i)
-        h = layout_hash_child(h, i, layout_cache_prepare(n.children[i], child_path))
-        i += 1
+    root_hash = layout_hash_int(root_hash, n.resolved_direction as int)
+    root_hash = layout_hash_int(root_hash, n.resolved_text_direction as int)
+    root_hash = layout_hash_int(root_hash, n.children.len())
+    nodes.push(n)
+    paths.push(path)
+    nexts.push(0)
+    hashes.push(root_hash)
+    var depth = 1
+    var result = layout_hash_new()
+    for depth > 0 {
+        var top = depth - 1
+        if nexts[top] < nodes[top].children.len() {
+            var child_index = nexts[top]
+            nexts[top] = child_index + 1
+            var child_path = paths[top] + '.' + decimal(child_index)
+            var child = nodes[top].children[child_index]
+            var child_hash = layout_node_hash(child)
+            child_hash = layout_hash_int(child_hash, child.resolved_direction as int)
+            child_hash = layout_hash_int(
+                child_hash,
+                child.resolved_text_direction as int,
+            )
+            child_hash = layout_hash_int(child_hash, child.children.len())
+            if depth < nodes.len() {
+                nodes[depth] = child
+                paths[depth] = child_path
+                nexts[depth] = 0
+                hashes[depth] = child_hash
+            } else {
+                nodes.push(child)
+                paths.push(child_path)
+                nexts.push(0)
+                hashes.push(child_hash)
+            }
+            depth += 1
+        } else {
+            layout_key_put(
+                paths[top],
+                hashes[top],
+                nodes[top].children.len(),
+                nodes[top].resolved_direction as int,
+                nodes[top].resolved_text_direction as int,
+            )
+            g_layout_prepare_nodes += 1
+            var finished = hashes[top]
+            depth -= 1
+            if depth == 0 {
+                result = finished
+            } else {
+                hashes[depth - 1] = layout_hash_child(
+                    hashes[depth - 1],
+                    nexts[depth - 1] - 1,
+                    finished,
+                )
+            }
+        }
     }
-    layout_key_put(
-        path,
-        h,
-        n.children.len(),
-        n.resolved_direction as int,
-        n.resolved_text_direction as int,
-    )
-    g_layout_prepare_nodes += 1
-    return h
+    return result
 }
 
 fn layout_path_ancestor_at_depth(string path, int depth):string {
@@ -1524,35 +1572,87 @@ fn layout_cache_prepare_subtree(node_t n, string path):layout_hash_t? {
             return null
         }
     }
-    var h = layout_node_hash(n)
-    h = layout_hash_int(h, n.resolved_direction as int)
-    h = layout_hash_int(h, n.resolved_text_direction as int)
-    h = layout_hash_int(h, n.children.len())
-    var i = 0
-    for i < n.children.len() {
-        var child_path = path + '.' + decimal(i)
-        var child = layout_cache_prepare_subtree(n.children[i], child_path)
-        match child {
-            is layout_hash_t found -> {
-                h = layout_hash_child(h, i, found)
+    var nodes = vec<node_t>.cap_of(16)
+    var paths = vec<string>.cap_of(16)
+    var nexts = vec<int>.cap_of(16)
+    var hashes = vec<layout_hash_t>.cap_of(16)
+    var root_hash = layout_node_hash(n)
+    root_hash = layout_hash_int(root_hash, n.resolved_direction as int)
+    root_hash = layout_hash_int(root_hash, n.resolved_text_direction as int)
+    root_hash = layout_hash_int(root_hash, n.children.len())
+    nodes.push(n)
+    paths.push(path)
+    nexts.push(0)
+    hashes.push(root_hash)
+    var depth = 1
+    var result = layout_hash_new()
+    for depth > 0 {
+        var top = depth - 1
+        if nexts[top] < nodes[top].children.len() {
+            var child_index = nexts[top]
+            nexts[top] = child_index + 1
+            var child_path = paths[top] + '.' + decimal(child_index)
+            var child = nodes[top].children[child_index]
+            var child_stored = layout_path_get_resolved_entry(
+                g_layout_scope,
+                child_path,
+            )
+            var child_ok = false
+            match child_stored {
+                is layout_path_entry_t found -> {
+                    child_ok = found.resolved_children == child.children.len()
+                }
+                is null -> {
+                    child_ok = false
+                }
             }
-            is null -> {
+            if !child_ok {
                 return null
             }
+            var child_hash = layout_node_hash(child)
+            child_hash = layout_hash_int(child_hash, child.resolved_direction as int)
+            child_hash = layout_hash_int(
+                child_hash,
+                child.resolved_text_direction as int,
+            )
+            child_hash = layout_hash_int(child_hash, child.children.len())
+            if depth < nodes.len() {
+                nodes[depth] = child
+                paths[depth] = child_path
+                nexts[depth] = 0
+                hashes[depth] = child_hash
+            } else {
+                nodes.push(child)
+                paths.push(child_path)
+                nexts.push(0)
+                hashes.push(child_hash)
+            }
+            depth += 1
+        } else {
+            if !layout_key_put(
+                paths[top],
+                hashes[top],
+                nodes[top].children.len(),
+                nodes[top].resolved_direction as int,
+                nodes[top].resolved_text_direction as int,
+            ) {
+                return null
+            }
+            g_layout_prepare_nodes += 1
+            var finished = hashes[top]
+            depth -= 1
+            if depth == 0 {
+                result = finished
+            } else {
+                hashes[depth - 1] = layout_hash_child(
+                    hashes[depth - 1],
+                    nexts[depth - 1] - 1,
+                    finished,
+                )
+            }
         }
-        i += 1
     }
-    if !layout_key_put(
-        path,
-        h,
-        n.children.len(),
-        n.resolved_direction as int,
-        n.resolved_text_direction as int,
-    ) {
-        return null
-    }
-    g_layout_prepare_nodes += 1
-    return h
+    return result
 }
 
 // Rebuild one ancestor from the already-refreshed child keys. An inherited
@@ -2303,7 +2403,7 @@ fn node_t.measure(*self, int avail):size_t {
         return size(0, 0)
     }
     g_layout_measure_depth += 1
-    var measured = (*self).measure_guarded(avail)
+    var measured = self.measure_guarded(avail)
     g_layout_measure_depth -= 1
     return measured
 }
@@ -4288,10 +4388,10 @@ fn node_t.arrange_dispatch(*self, string path, int x, int y, int w, int h):box_t
     if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD || self.kind == kind_t.RADIO_GROUP {
         return self.arrange_column(path, x, y, w, h)
     }
-    return (*self).arrange_dispatch_other(path, x, y, w, h)
+    return self.arrange_dispatch_other(path, x, y, w, h)
 }
 
-fn node_t.arrange_dispatch_other(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_dispatch_other(*self, string path, int x, int y, int w, int h):box_t {
     if self.kind == kind_t.ROW {
         if self.style.wrap {
             return self.arrange_row_wrap(path, x, y, w, h)
@@ -4462,7 +4562,7 @@ fn node_t.arrange(*self, string path, int x, int y, int w, int h):box_t {
         return layout_empty_box()
     }
     g_layout_arrange_depth += 1
-    var arranged = (*self).arrange_body(path, x, y, w, h)
+    var arranged = self.arrange_body(path, x, y, w, h)
     g_layout_arrange_depth -= 1
     if g_layout_depth_exceeded {
         return layout_empty_box()
@@ -4470,7 +4570,7 @@ fn node_t.arrange(*self, string path, int x, int y, int w, int h):box_t {
     return arranged
 }
 
-fn node_t.arrange_node(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_node(*self, string path, int x, int y, int w, int h):box_t {
     var key = layout_key_lookup(path)
     var ctx = layout_arrange_context()
     if self.children.len() == 0 {
@@ -4498,7 +4598,7 @@ fn node_t.arrange_node(self, string path, int x, int y, int w, int h):box_t {
     }
     b.rtl = self.resolved_direction == direction_t.RTL
     b.text_rtl = self.resolved_text_direction == direction_t.RTL
-    var pad = resolved_padding(self)
+    var pad = resolved_padding(*self)
     b.padding_left = pad.left
     b.padding_right = pad.right
     b.padding_top = pad.top
