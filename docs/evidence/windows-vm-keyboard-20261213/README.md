@@ -62,3 +62,13 @@ injection and real `WM_CLOSE`; no CI or shared-core result is counted.
 ## Outstanding
 
 The driver was corrected after this run (Delete reset maps to VK 46; injected repeat stream; narrower text-line matching; longer Win-key settle). That corrected driver was never rerun because the owner stopped VM testing. The owner then requested commit and merge, so this evidence, the probe and the Windows close/key fix are committed together. `scripts/kb.ps1` is the corrected driver; its repeat/text fixes were not rerun before VM testing stopped.
+
+## Follow-up: SendInput helper
+
+`tests/smoke/windows_gui_helpers.ps1` now injects keydown/keyup with
+`SendInput`/`KEYBDINPUT`, `MapVirtualKeyW` scan codes and extended-key flags
+instead of `SendMessageW` window messages. The autorepeat assertion remains an
+explicit two-keydown stream, because `SendInput` does not synthesize hardware
+autorepeat. This follow-up has no new interactive runtime result: the Windows
+VM was stopped before it could be rerun, and Windows CI only compiles the
+interop and parses the scripts.

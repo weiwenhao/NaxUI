@@ -106,10 +106,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\smoke\session1_exe
 
 脚本聚焦 `keyboard_probe.exe` 的按钮，逐项断言：
 
-- Right keydown/keyup 映射到 `last=1002`，且 `clicks=0`；
-- 带 repeat 位的 keydown 产生 `repeat=1`，随后的 keyup 为 `repeat=0`；
-- Ctrl+A 产生 `last=1010`、`ctrl=1` 的 down/up，未触发 button click；
-- 按住 Win/Meta 时 Right 事件为 `meta=1`，释放后恢复 `meta=0`；
+- 键盘注入走 `SendInput`/`KEYBDINPUT` 和 `MapVirtualKeyW` 扫描码，
+  方向键/Delete/Win 等使用 extended-key 标志，不再向 HWND 直接发送
+  `WM_KEYDOWN`/`WM_KEYUP`；
+- Right keydown/keyup 映射到 `key=1002` 的 `event=down`/`event=up`，
+  且 `clicks=0`；
+- 保持 Right 按下时再注入一次 keydown，第二条 down 为 `repeat=1`，
+  随后的 keyup 为 `repeat=0`；这是显式注入的重复 keydown 流，不声称
+  `SendInput` 会合成硬件 autorepeat；
+- Ctrl+A 产生 `key=1010`、`ctrl=1` 的 down/up，未触发 button click；
+- 按住 Win/Meta 时 A 事件为 `key=65`、`meta=1`，Win keyup 后恢复
+  `meta=0`；这在 Win7 上避开 Aero 对 Win+Right 的系统占用；
 - 初始/最终窗口截图完整，`WM_CLOSE` 正常退出。
 
 产物默认写入 `build-win\smoke\keyboard\`，包括 `probe.stdout.txt`、

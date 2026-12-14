@@ -22,18 +22,24 @@
 #define NAXUI_IMAGE_CACHE_BYTES ((size_t) 64U * 1024U * 1024U)
 #define NAXUI_IMAGE_PATH 512
 
-typedef struct {
+typedef struct naxui_image_cache_entry_t {
     char path[NAXUI_IMAGE_PATH];
     unsigned char *rgba;
     int width;
     int height;
     size_t bytes;
     unsigned long last_used;
-} naxui_image_cache_t;
+    int refs;
+    int active;
+    int retired;
+    struct naxui_image_cache_entry_t *next;
+} naxui_image_cache_entry_t;
 
-static naxui_image_cache_t g_cache[NAXUI_IMAGE_CACHE_ENTRIES];
+static naxui_image_cache_entry_t *g_entries;
 static int g_cache_count;
+static int g_retired_count;
 static size_t g_cache_bytes;
+static size_t g_retired_bytes;
 static unsigned long g_cache_tick;
 static int g_cache_limit_entries = NAXUI_IMAGE_CACHE_ENTRIES;
 static size_t g_cache_limit_bytes = NAXUI_IMAGE_CACHE_BYTES;
@@ -53,53 +59,106 @@ static int image_byte_size(int width, int height, size_t *out) {
     return 1;
 }
 
-static int image_cache_find(const char *path) {
-    for (int i = 0; i < g_cache_count; ++i) {
-        if (strcmp(g_cache[i].path, path) == 0) return i;
-    }
-    return -1;
+static void image_cache_unlink(naxui_image_cache_entry_t *entry) {
+    naxui_image_cache_entry_t **link = &g_entries;
+    while (*link && *link != entry) link = &(*link)->next;
+    if (*link) *link = entry->next;
 }
 
-static int image_cache_lru(void) {
-    int oldest = 0;
-    for (int i = 1; i < g_cache_count; ++i) {
-        if (g_cache[i].last_used < g_cache[oldest].last_used) oldest = i;
-    }
-    return oldest;
+static void image_cache_free_entry(naxui_image_cache_entry_t *entry) {
+    if (!entry) return;
+    image_cache_unlink(entry);
+    stbi_image_free(entry->rgba);
+    free(entry);
 }
 
-static void image_cache_evict_at(int index) {
-    if (index < 0 || index >= g_cache_count) return;
-    stbi_image_free(g_cache[index].rgba);
-    g_cache_bytes -= g_cache[index].bytes;
-    for (int i = index; i + 1 < g_cache_count; ++i) {
-        g_cache[i] = g_cache[i + 1];
+static naxui_image_cache_entry_t *image_cache_find(const char *path) {
+    for (naxui_image_cache_entry_t *entry = g_entries; entry;
+         entry = entry->next) {
+        if (entry->active && strcmp(entry->path, path) == 0) return entry;
     }
-    g_cache_count -= 1;
-    memset(&g_cache[g_cache_count], 0, sizeof(g_cache[g_cache_count]));
-    g_cache_evictions += 1;
+    return NULL;
+}
+
+static naxui_image_cache_entry_t *image_cache_lru_unreferenced(void) {
+    naxui_image_cache_entry_t *best = NULL;
+    for (naxui_image_cache_entry_t *entry = g_entries; entry;
+         entry = entry->next) {
+        if (!entry->active || entry->refs != 0) continue;
+        if (!best || entry->last_used < best->last_used) best = entry;
+    }
+    return best;
+}
+
+static naxui_image_cache_entry_t *image_cache_lru_any(void) {
+    naxui_image_cache_entry_t *best = NULL;
+    for (naxui_image_cache_entry_t *entry = g_entries; entry;
+         entry = entry->next) {
+        if (!entry->active) continue;
+        if (!best || entry->last_used < best->last_used) best = entry;
+    }
+    return best;
+}
+
+// Removes an entry from the active cache. Unreferenced pixels are freed;
+// retained pixels become retired-but-live until their final release.
+static void image_cache_detach(naxui_image_cache_entry_t *entry) {
+    if (!entry) return;
+    if (entry->active) {
+        g_cache_bytes -= entry->bytes;
+        g_cache_count -= 1;
+        entry->active = 0;
+        g_cache_evictions += 1;
+    }
+    if (entry->refs > 0) {
+        if (!entry->retired) {
+            entry->retired = 1;
+            g_retired_count += 1;
+            g_retired_bytes += entry->bytes;
+        }
+        return;
+    }
+    if (entry->retired) {
+        g_retired_count -= 1;
+        g_retired_bytes -= entry->bytes;
+        entry->retired = 0;
+    }
+    image_cache_free_entry(entry);
 }
 
 static void image_cache_trim(size_t incoming_bytes) {
     while (g_cache_count > 0 &&
            (g_cache_count >= g_cache_limit_entries ||
+            g_cache_bytes > g_cache_limit_bytes ||
             incoming_bytes > g_cache_limit_bytes - g_cache_bytes)) {
-        image_cache_evict_at(image_cache_lru());
+        naxui_image_cache_entry_t *entry = image_cache_lru_unreferenced();
+        if (!entry) break;
+        image_cache_detach(entry);
     }
 }
 
 static int image_cache_store(const char *path, unsigned char *pixels,
                              int width, int height, size_t bytes) {
-    naxui_image_cache_t *entry;
+    naxui_image_cache_entry_t *entry;
     if (g_cache_limit_entries <= 0 || bytes > g_cache_limit_bytes) return 0;
     image_cache_trim(bytes);
-    entry = &g_cache[g_cache_count++];
+    if (g_cache_count >= g_cache_limit_entries ||
+        g_cache_bytes > g_cache_limit_bytes ||
+        bytes > g_cache_limit_bytes - g_cache_bytes) {
+        return 0;
+    }
+    entry = (naxui_image_cache_entry_t *) calloc(1, sizeof(*entry));
+    if (!entry) return 0;
     snprintf(entry->path, sizeof(entry->path), "%s", path);
     entry->rgba = pixels;
     entry->width = width;
     entry->height = height;
     entry->bytes = bytes;
     entry->last_used = ++g_cache_tick;
+    entry->active = 1;
+    entry->next = g_entries;
+    g_entries = entry;
+    g_cache_count += 1;
     g_cache_bytes += bytes;
     return 1;
 }
@@ -114,14 +173,14 @@ int naxui_image_decode(const char *path, naxui_image_t *out) {
     memset(out, 0, sizeof(*out));
     if (!path || !path[0] || strlen(path) >= NAXUI_IMAGE_PATH) return 0;
 
-    int cached = image_cache_find(path);
-    if (cached >= 0) {
-        naxui_image_cache_t *entry = &g_cache[cached];
-        entry->last_used = ++g_cache_tick;
-        out->width = entry->width;
-        out->height = entry->height;
-        out->rgba = entry->rgba;
+    naxui_image_cache_entry_t *cached = image_cache_find(path);
+    if (cached) {
+        cached->last_used = ++g_cache_tick;
+        out->width = cached->width;
+        out->height = cached->height;
+        out->rgba = cached->rgba;
         out->owned = 0;
+        out->cache_entry = cached;
         g_cache_hits += 1;
         return 1;
     }
@@ -146,6 +205,7 @@ int naxui_image_decode(const char *path, naxui_image_t *out) {
         out->owned = 1;
     } else {
         out->owned = 0;
+        out->cache_entry = image_cache_find(path);
     }
     out->width = width;
     out->height = height;
@@ -177,9 +237,34 @@ int naxui_image_decode_memory(const unsigned char *data, size_t length,
     return 1;
 }
 
+int naxui_image_retain(naxui_image_t *image) {
+    naxui_image_cache_entry_t *entry;
+    if (!image || image->owned || !image->rgba || !image->cache_entry) return 0;
+    entry = (naxui_image_cache_entry_t *) image->cache_entry;
+    entry->refs += 1;
+    image->retained += 1;
+    return 1;
+}
+
 void naxui_image_release(naxui_image_t *image) {
     if (!image) return;
-    if (image->owned && image->rgba) stbi_image_free((void *) image->rgba);
+    if (image->owned) {
+        if (image->rgba) stbi_image_free((void *) image->rgba);
+    } else if (image->cache_entry && image->retained > 0) {
+        naxui_image_cache_entry_t *entry =
+            (naxui_image_cache_entry_t *) image->cache_entry;
+        int held = image->retained;
+        if (held > entry->refs) held = entry->refs;
+        entry->refs -= held;
+        image->retained = 0;
+        if (entry->refs == 0) {
+            if (!entry->active) {
+                image_cache_detach(entry);
+            } else {
+                image_cache_trim(0);
+            }
+        }
+    }
     memset(image, 0, sizeof(*image));
 }
 
@@ -196,17 +281,19 @@ void naxui_image_cache_set_limits(int max_entries, size_t max_bytes) {
     while (g_cache_count > 0 &&
            (g_cache_count > g_cache_limit_entries ||
             g_cache_bytes > g_cache_limit_bytes)) {
-        image_cache_evict_at(image_cache_lru());
+        naxui_image_cache_entry_t *entry = image_cache_lru_unreferenced();
+        if (!entry) entry = image_cache_lru_any();
+        if (!entry) break;
+        image_cache_detach(entry);
     }
 }
 
 void naxui_image_cache_clear(void) {
-    for (int i = 0; i < g_cache_count; ++i) {
-        stbi_image_free(g_cache[i].rgba);
-        memset(&g_cache[i], 0, sizeof(g_cache[i]));
+    for (;;) {
+        naxui_image_cache_entry_t *entry = image_cache_lru_any();
+        if (!entry) break;
+        image_cache_detach(entry);
     }
-    g_cache_count = 0;
-    g_cache_bytes = 0;
     g_cache_tick = 0;
     g_cache_hits = 0;
     g_cache_misses = 0;
@@ -216,7 +303,12 @@ void naxui_image_cache_clear(void) {
 }
 
 void naxui_image_cache_stats(naxui_image_cache_stats_t *out) {
+    int pinned = 0;
     if (!out) return;
+    for (naxui_image_cache_entry_t *entry = g_entries; entry;
+         entry = entry->next) {
+        if (entry->active && entry->refs > 0) pinned += 1;
+    }
     out->hits = g_cache_hits;
     out->misses = g_cache_misses;
     out->evictions = g_cache_evictions;
@@ -226,4 +318,7 @@ void naxui_image_cache_stats(naxui_image_cache_stats_t *out) {
     out->bytes = g_cache_bytes;
     out->max_entries = g_cache_limit_entries;
     out->max_bytes = g_cache_limit_bytes;
+    out->pinned_entries = pinned;
+    out->retired_entries = g_retired_count;
+    out->retired_bytes = g_retired_bytes;
 }

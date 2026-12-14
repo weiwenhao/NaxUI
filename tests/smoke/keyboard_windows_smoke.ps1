@@ -15,8 +15,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-. (Join-Path $PSScriptRoot 'windows_gui_helpers.ps1')
+$ScriptDir = $PSScriptRoot
+if (-not $ScriptDir) {
+    $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
+}
+$Root = (Resolve-Path (Join-Path $ScriptDir '..\..')).Path
+. (Join-Path $ScriptDir 'windows_gui_helpers.ps1')
 
 Assert-InteractiveDesktop
 if (-not $Exe) {
@@ -48,12 +52,10 @@ function Wait-KeyboardEvent([string]$Pattern, [int]$AfterCount, [int]$TimeoutMs)
     $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
     while ([DateTime]::UtcNow -lt $deadline) {
         $lines = @(Get-MatchingLines $stdout 'keyboard-probe ')
-        if ($lines.Count -gt $AfterCount) {
-            $line = $lines[$AfterCount]
-            if ($line -notmatch $Pattern) {
-                Fail-Assertion "keyboard event did not match /$Pattern/: $line"
+        for ($i = $AfterCount; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $Pattern) {
+                return $lines[$i]
             }
-            return $line
         }
         Start-Sleep -Milliseconds 100
     }
@@ -71,22 +73,26 @@ function Assert-KeyboardEvent(
     [string]$Line,
     [int]$Downs,
     [int]$Ups,
-    [string]$Last,
-    [string]$Direction,
+    [string]$Key,
+    [string]$Event,
     [string]$Ctrl,
     [string]$Meta,
-    [string]$Repeat
+    [string]$Repeat,
+    [string]$Repeats = ''
 ) {
     Assert-Field $Line 'down' "$Downs"
     Assert-Field $Line 'ups' "$Ups"
     Assert-Field $Line 'clicks' '0'
-    Assert-Field $Line 'last' $Last
-    Assert-Field $Line 'direction' $Direction
+    Assert-Field $Line 'key' $Key
+    Assert-Field $Line 'event' $Event
     Assert-Field $Line 'shift' '0'
     Assert-Field $Line 'ctrl' $Ctrl
     Assert-Field $Line 'alt' '0'
     Assert-Field $Line 'meta' $Meta
     Assert-Field $Line 'repeat' $Repeat
+    if ($Repeats -ne '') {
+        Assert-Field $Line 'repeats' $Repeats
+    }
 }
 
 function Assert-Shot([string]$Name, [string]$Label) {
@@ -114,64 +120,74 @@ try {
 
     $count = Get-KeyboardEventCount
     Send-VkDown $script:hwnd 0x27
-    $line = Wait-KeyboardEvent 'last=1002 direction=down .*ctrl=0 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 1 0 '1002' 'down' '0' '0' '0'
+    $line = Wait-KeyboardEvent '^keyboard-probe event=down .*key=1002 .*ctrl=0 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 1 0 '1002' 'down' '0' '0' '0' '0'
     Write-Host "PASS Right down $line"
 
     $count = Get-KeyboardEventCount
     Send-VkUp $script:hwnd 0x27
-    $line = Wait-KeyboardEvent 'last=1002 direction=up .*ctrl=0 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 1 1 '1002' 'up' '0' '0' '0'
+    $line = Wait-KeyboardEvent '^keyboard-probe event=up .*key=1002 .*ctrl=0 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 1 1 '1002' 'up' '0' '0' '0' '0'
     Write-Host "PASS Right up $line"
 
     $count = Get-KeyboardEventCount
     Send-VkDown $script:hwnd 0x27 -Repeat
-    $line = Wait-KeyboardEvent 'last=1002 direction=down .*ctrl=0 .*meta=0 repeat=1' $count 15000
-    Assert-KeyboardEvent $line 2 1 '1002' 'down' '0' '0' '1'
-    Write-Host "PASS autorepeat down $line"
+    $line = Wait-KeyboardEvent '^keyboard-probe event=down .*key=1002 .*ctrl=0 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 2 1 '1002' 'down' '0' '0' '0' '0'
+    Write-Host "PASS autorepeat first down $line"
+
+    $line = Wait-KeyboardEvent '^keyboard-probe event=down .*key=1002 .*ctrl=0 .*meta=0 .*repeat=1' ($count + 1) 15000
+    Assert-KeyboardEvent $line 3 1 '1002' 'down' '0' '0' '1' '1'
+    Write-Host "PASS autorepeat repeated down $line"
 
     $count = Get-KeyboardEventCount
     Send-VkUp $script:hwnd 0x27
-    $line = Wait-KeyboardEvent 'last=1002 direction=up .*ctrl=0 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 2 2 '1002' 'up' '0' '0' '0'
+    $line = Wait-KeyboardEvent '^keyboard-probe event=up .*key=1002 .*ctrl=0 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 3 2 '1002' 'up' '0' '0' '0' '1'
     Write-Host "PASS autorepeat up $line"
 
     $count = Get-KeyboardEventCount
     Send-VkDown $script:hwnd 0x11
     Send-VkDown $script:hwnd 0x41
-    $line = Wait-KeyboardEvent 'last=1010 direction=down .*ctrl=1 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 3 2 '1010' 'down' '1' '0' '0'
+    $line = Wait-KeyboardEvent '^keyboard-probe event=down .*key=1010 .*ctrl=1 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 4 2 '1010' 'down' '1' '0' '0' '1'
     Write-Host "PASS Ctrl+A down $line"
 
     $count = Get-KeyboardEventCount
     Send-VkUp $script:hwnd 0x41
-    $line = Wait-KeyboardEvent 'last=1010 direction=up .*ctrl=1 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 3 3 '1010' 'up' '1' '0' '0'
+    $line = Wait-KeyboardEvent '^keyboard-probe event=up .*key=1010 .*ctrl=1 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 4 3 '1010' 'up' '1' '0' '0' '1'
     Send-VkUp $script:hwnd 0x11
     Write-Host "PASS Ctrl+A up $line"
 
     $count = Get-KeyboardEventCount
     Send-VkDown $script:hwnd 0x5B
-    Send-VkDown $script:hwnd 0x27
-    $line = Wait-KeyboardEvent 'last=1002 direction=down .*ctrl=0 .*meta=1 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 4 3 '1002' 'down' '0' '1' '0'
+    Send-VkDown $script:hwnd 0x41
+    $line = Wait-KeyboardEvent '^keyboard-probe event=down .*key=91 .*ctrl=0 .*meta=1 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 5 3 '91' 'down' '0' '1' '0' '1'
     Write-Host "PASS Win modifier down $line"
+    $line = Wait-KeyboardEvent '^keyboard-probe event=down .*key=65 .*ctrl=0 .*meta=1 .*repeat=0' ($count + 1) 15000
+    Assert-KeyboardEvent $line 6 3 '65' 'down' '0' '1' '0' '1'
+    Write-Host "PASS Win+A down $line"
 
     $count = Get-KeyboardEventCount
-    Send-VkUp $script:hwnd 0x27
-    $line = Wait-KeyboardEvent 'last=1002 direction=up .*ctrl=0 .*meta=1 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 4 4 '1002' 'up' '0' '1' '0'
+    Send-VkUp $script:hwnd 0x41
+    $line = Wait-KeyboardEvent '^keyboard-probe event=up .*key=65 .*ctrl=0 .*meta=1 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 6 4 '65' 'up' '0' '1' '0' '1'
     Send-VkUp $script:hwnd 0x5B
-    Write-Host "PASS Win modifier up $line"
+    Write-Host "PASS Win+A up $line"
+    $line = Wait-KeyboardEvent '^keyboard-probe event=up .*key=91 .*ctrl=0 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 6 5 '91' 'up' '0' '0' '0' '1'
+    Write-Host "PASS Win modifier keyup $line"
 
     $count = Get-KeyboardEventCount
     Send-VkDown $script:hwnd 0x27
-    $line = Wait-KeyboardEvent 'last=1002 direction=down .*ctrl=0 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 5 4 '1002' 'down' '0' '0' '0'
+    $line = Wait-KeyboardEvent '^keyboard-probe event=down .*key=1002 .*ctrl=0 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 7 5 '1002' 'down' '0' '0' '0' '1'
     $count = Get-KeyboardEventCount
     Send-VkUp $script:hwnd 0x27
-    $line = Wait-KeyboardEvent 'last=1002 direction=up .*ctrl=0 .*meta=0 repeat=0' $count 15000
-    Assert-KeyboardEvent $line 5 5 '1002' 'up' '0' '0' '0'
+    $line = Wait-KeyboardEvent '^keyboard-probe event=up .*key=1002 .*ctrl=0 .*meta=0 .*repeat=0' $count 15000
+    Assert-KeyboardEvent $line 7 6 '1002' 'up' '0' '0' '0' '1'
     Write-Host "PASS Meta release $line"
 
     Assert-Shot 'final.png' 'final keyboard window'
@@ -181,7 +197,7 @@ try {
         'right-down/up=1002',
         'repeat=1 then up repeat=0',
         'ctrl+a=1010 ctrl=1',
-        'win+right meta=1 then release meta=0',
+        'win+a meta=1 then release meta=0',
         'clicks=0'
     ))
     Write-Host 'keyboard-windows-smoke PASS'
