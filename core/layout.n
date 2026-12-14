@@ -62,7 +62,10 @@ const LAYOUT_LEAF_CACHE_WAYS = 4
 const LAYOUT_LEAF_CACHE_SETS = LAYOUT_LEAF_CACHE_CAPACITY / LAYOUT_LEAF_CACHE_WAYS
 const LAYOUT_PATH_TABLE_CAPACITY = 131072
 const LAYOUT_SCOPE_TABLE_CAPACITY = 64
-const LAYOUT_MAX_DEPTH = 48
+// Calibrated from the real macOS arm64 test binary, not just static frame
+// arithmetic. Depth 55 passed and 56 crashed in the column path; row and grid
+// frames are heavier, so the shared limit keeps a conservative margin.
+const LAYOUT_MAX_DEPTH = 40
 
 int g_layout_measure_depth = 0
 int g_layout_arrange_depth = 0

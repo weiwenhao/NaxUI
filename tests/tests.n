@@ -1299,6 +1299,52 @@ test 'layout depth guard fails closed before stack exhaustion' {
     testing.assert(reset_box.w > 0)
 }
 
+test 'layout depth guard covers row and grid recursion' {
+    var max_depth = ui.layout_max_depth()
+    var kind = 0
+    for kind < 3 {
+        var safe = ui.text('safe leaf')
+        var level = 1
+        for level < max_depth {
+            if kind == 0 {
+                safe = ui.column().with_children([safe])
+            } else if kind == 1 {
+                safe = ui.row().with_children([safe])
+            } else {
+                safe = ui.grid(1).with_children([safe])
+            }
+            level += 1
+        }
+        var safe_box = ui.layout(safe, 0, 0, 300)
+        testing.assert(!ui.layout_depth_exceeded())
+        testing.assert(safe_box.w > 0)
+        testing.assert(safe_box.children.len() > 0)
+
+        var deep = ui.text('deep leaf')
+        level = 1
+        for level <= max_depth {
+            if kind == 0 {
+                deep = ui.column().with_children([deep])
+            } else if kind == 1 {
+                deep = ui.row().with_children([deep])
+            } else {
+                deep = ui.grid(1).with_children([deep])
+            }
+            level += 1
+        }
+        var deep_box = ui.layout(deep, 0, 0, 300)
+        testing.assert(ui.layout_depth_exceeded())
+        testing.assert(deep_box.w == 0)
+        testing.assert(deep_box.h == 0)
+        testing.assert(deep_box.children.len() == 0)
+
+        var reset_box = ui.layout(safe, 0, 0, 300)
+        testing.assert(!ui.layout_depth_exceeded())
+        testing.assert(reset_box.w > 0)
+        kind += 1
+    }
+}
+
 test 'scoped layout benchmark rehashes one leaf path instead of the full tree' {
     ui.reset_layout_cache()
     ui.reset_text_cache()

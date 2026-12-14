@@ -1,7 +1,7 @@
 # Deep layout frame reduction (Linux verification)
 
 Date: 2026-12-14
-Final base: `30d9ae2` (`main`, including #101 and #107)
+Base: `main` / `7e6384c` (including #101, #105, #107)
 
 ## Change
 
@@ -11,11 +11,12 @@ from `self.style`, so the compiler no longer materialises a full `node_t`
 temporary in every recursive frame. `padding`/`margins` keep value-receiver
 wrappers for source compatibility.
 
-The tracked-layout deep-tree test depth increased from 16 to 46 wrappers (48
-nodes including the base column and leaf). The separate depth guard in
-`core/layout.n` is set to 48, so the test runs at the boundary of a
-measured-safe tree while still exercising a substantially deeper tree than
-the previous 16-level limit.
+The tracked-layout deep-tree test depth increased from 16 to 38 wrappers, a
+40-node deepest path including the base column and leaf. The separate depth
+guard in `core/layout.n` is set to 40, so the fixture lands exactly at the
+measured-safe boundary while still exercising a substantially deeper tree
+than the previous 16-level limit. A separate regression covers column, row,
+and grid boundaries at `layout_max_depth()`.
 
 ## Toolchain
 
@@ -33,7 +34,9 @@ export NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src
   tests/layout_primitives/layout_primitives.n \
   tests/overlays/overlays.n \
   tests/rtl_transform/rtl_transform.n \
-  tests/tooltip/tooltip.n
+  tests/tooltip/tooltip.n \
+  tests/markdown/markdown.n \
+  tests/controls_wave1/controls_wave1.n
 ```
 
 The suites were run serially. The pinned runner exits 0 even when an assertion
@@ -43,18 +46,22 @@ fails, so the `All N tests passed.` summary and every `OK` line were inspected.
 
 | Suite | Result |
 |---|---:|
-| `tests/tests.n` | 89/89 passed |
+| `tests/tests.n` | 91/91 passed |
 | `tests/layout_primitives/layout_primitives.n` | 21/21 passed |
 | `tests/overlays/overlays.n` | 20/20 passed |
 | `tests/rtl_transform/rtl_transform.n` | 13/13 passed |
 | `tests/tooltip/tooltip.n` | 10/10 passed |
+| `tests/markdown/markdown.n` | 14/14 passed |
+| `tests/controls_wave1/controls_wave1.n` | 13/13 passed |
 
-The 48-node deep-tree test is
-`Test [55/89] tracked layout rehashes ancestors in a deep tree ... OK`.
-All five runs had empty stderr and shell exit status 0.
+The deep-tree test is
+`Test [56/91] tracked layout rehashes ancestors in a deep tree ... OK`.
+The row/grid boundary test is
+`Test [58/91] layout depth guard covers row and grid recursion ... OK`.
+All runs had empty stderr and shell exit status 0.
 
-Raw local log after rebasing onto `30d9ae2`:
-`/tmp/frameopt-linux-suites-rebased.log`.
+Raw local logs:
+`/tmp/pr108-depth40-tests.log` and `/tmp/pr108-depth40-suites.log`.
 
 ## arm64 frame measurement
 
@@ -82,5 +89,6 @@ For the common nested-column path, recursive frame cost drops from
 
 This is static arm64 object evidence, not a macOS GUI runtime claim. Real
 macOS/Aqua runtime validation is requested separately from the macOS runner.
-The macOS CI worker already showed a 48-deep pass and a 64-level SIGSEGV, so
-the guard is fixed at 48; Linux shared-core evidence alone does not close it.
+The macOS worker already showed a 48-deep pass and a 64-level SIGSEGV, and the
+final guard is fixed at 40 with row/grid coverage; Linux shared-core evidence
+alone does not close the runtime gate.

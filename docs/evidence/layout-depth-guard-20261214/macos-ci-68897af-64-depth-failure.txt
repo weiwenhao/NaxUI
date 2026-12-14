@@ -1,0 +1,13 @@
+Job: https://github.com/wzzc-dev/naxui/actions/runs/49179078622/job/151287410137
+Head: 68897af1ef863a641f68238c40dbcbc17675b810
+Runner: macos-26-arm64, Apple Silicon
+Result: failure, step "Nax test suites (shard a)"
+
+Test [56/90] tracked layout rehashes ancestors in a deep tree ... OK
+/Users/runner/work/naxui/naxui/scripts/lib.sh: line 41:  4150 Segmentation fault: 11  NAX_ROOT="$NAX_ROOT" "$NAX_BIN" test "$path" 2>&1
+Test [57/90] layout depth guard fails closed before stack exhaustion ...
+error: nax test exited 139 for tests/tests.n
+
+Interpretation: the 48-deep tracked layout passed on this worker, then the
+64-level guard fixture exhausted its stack. The guard must stay below 64; the
+final branch uses 40 and covers column, row, and grid boundaries.
