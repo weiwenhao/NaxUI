@@ -10882,9 +10882,25 @@ pub fn set_text_wrap(fn(string, int, int, int, bool):text_wrap_t wrap) {
     layout_context_bump()
 }
 
+// A wrap backend may replace the active hook while measuring. Its return value
+// then describes the old metrics, so repeat the call against the restored hook
+// instead of caching a result that belongs to a superseded revision.
+fn invoke_text_wrap(string s, int font_size, int avail, int weight,
+                    bool with_text):text_wrap_t {
+    var revision = g_layout_metrics_revision
+    var wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, with_text)
+    var attempt = 1
+    for attempt < 4 && g_layout_metrics_revision != revision && g_text_wrap is text_wrap_fn_t {
+        revision = g_layout_metrics_revision
+        wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, with_text)
+        attempt += 1
+    }
+    return wrapped
+}
+
 fn measure_wrapped_text(string s, int font_size, int avail, int weight):size_t {
     if s.len() > 0 && avail > 0 && g_text_wrap is text_wrap_fn_t {
-        var wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, false)
+        var wrapped = invoke_text_wrap(s, font_size, avail, weight, false)
         if wrapped.count > 0 {
             var width = wrapped.natural_width
             if width <= 0 { width = text_width_weighted(s, font_size, weight) }
@@ -10909,7 +10925,7 @@ pub fn wrap_text_weighted(string s, int font_size, int avail, int weight):[strin
         return split_lines(s)
     }
     if g_text_wrap is text_wrap_fn_t {
-        var wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, true)
+        var wrapped = invoke_text_wrap(s, font_size, avail, weight, true)
         if wrapped.count > 0 {
             return wrapped.lines
         }

@@ -58,7 +58,7 @@ fn measure_text_lines(string text, int font, int width, int weight):size_t {
     }
     var result = measure_wrapped_text(text, font, width, weight)
     *entry = measured_paragraph_t{
-        pass: pass, revision: revision,
+        pass: pass, revision: g_layout_metrics_revision,
         text: text, font: font, width: width, weight: weight, result: result,
     }
     return result
@@ -75,25 +75,6 @@ pub fn invalidate_retained_layout(node_t node) {
 
 fn measured_for(measured_layout_t entry, int width):bool {
     return entry.revision == g_layout_metrics_revision && entry.width == width
-}
-
-fn node_t.measure_guarded(*self, int avail):size_t {
-    if self.retained is ref<retained_node_t> {
-        var state = self.retained as ref<retained_node_t>
-        if measured_for(state.measure_recent, avail) {
-            return state.measure_recent.result
-        }
-        if measured_for(state.measure_previous, avail) {
-            return state.measure_previous.result
-        }
-        var result = self.measure_node(avail)
-        state.measure_previous = state.measure_recent
-        state.measure_recent = measured_layout_t{
-            revision: g_layout_metrics_revision, width: avail, result: result,
-        }
-        return result
-    }
-    return self.measure_node(avail)
 }
 
 fn same_layout_clip(clip_t a, clip_t b):bool {
