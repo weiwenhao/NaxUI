@@ -243,6 +243,65 @@ int main(void) {
     decode_expect("failure kept A", path_a, 2, 2, 0);
     check_stats("failure kept A", 1, 2, 0, 1, 0, 1, 16);
 
+    naxui_image_cache_clear();
+    naxui_image_cache_set_limits(2, 1024);
+    {
+        naxui_image_t pinned;
+        naxui_image_t borrowed;
+        const unsigned char *pinned_rgba;
+        expect_int("pin A decode", naxui_image_decode(path_a, &pinned), 1);
+        pinned_rgba = pinned.rgba;
+        expect_int("pin A retain", naxui_image_retain(&pinned), 1);
+        expect_int("pin A transient", pinned.owned, 0);
+        decode_expect("pin B", path_b, 3, 2, 0);
+        decode_expect("pin C avoids pinned A", path_c, 4, 4, 0);
+        naxui_image_cache_stats(&stats);
+        expect_int("pin entries", stats.entries, 2);
+        expect_size("pin bytes", stats.bytes, 80);
+        expect_int("pin pinned", stats.pinned_entries, 1);
+        expect_int("pin evictions", (int) stats.evictions, 1);
+        expect_int("pin A hit", naxui_image_decode(path_a, &borrowed), 1);
+        expect_int("pin A hit pixels", borrowed.rgba == pinned_rgba, 1);
+        naxui_image_release(&borrowed);
+
+        naxui_image_cache_clear();
+        naxui_image_cache_stats(&stats);
+        expect_int("pin clear entries", stats.entries, 0);
+        expect_size("pin clear bytes", stats.bytes, 0);
+        expect_int("pin clear pinned", stats.pinned_entries, 0);
+        expect_int("pin clear retired", stats.retired_entries, 1);
+        expect_size("pin clear retired bytes", stats.retired_bytes, 16);
+        {
+            volatile unsigned char readable = pinned_rgba[0];
+            (void) readable;
+            expect_int("pin pixels readable after clear", 1, 1);
+        }
+        naxui_image_release(&pinned);
+        naxui_image_cache_stats(&stats);
+        expect_int("pin release retired", stats.retired_entries, 0);
+        expect_size("pin release retired bytes", stats.retired_bytes, 0);
+    }
+
+    naxui_image_cache_clear();
+    naxui_image_cache_set_limits(1, 1024);
+    {
+        naxui_image_t pinned;
+        naxui_image_t transient;
+        expect_int("saturated A decode", naxui_image_decode(path_a, &pinned),
+                   1);
+        expect_int("saturated A retain", naxui_image_retain(&pinned), 1);
+        expect_int("saturated B decode", naxui_image_decode(path_b,
+                                                             &transient),
+                   1);
+        expect_int("saturated B transient", transient.owned, 1);
+        naxui_image_cache_stats(&stats);
+        expect_int("saturated entries", stats.entries, 1);
+        expect_int("saturated pinned", stats.pinned_entries, 1);
+        expect_int("saturated transient", (int) stats.transient_decodes, 1);
+        naxui_image_release(&transient);
+        naxui_image_release(&pinned);
+    }
+
     naxui_image_cache_set_limits(99, 1024);
     naxui_image_cache_stats(&stats);
     expect_int("entry clamp", stats.max_entries, 8);
