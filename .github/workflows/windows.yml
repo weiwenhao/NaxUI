@@ -89,6 +89,19 @@ jobs:
             }
             Write-Host "OK $file"
           }
+      - name: Windows GUI helper interop check
+        shell: pwsh
+        run: |
+          . .\tests\smoke\windows_gui_helpers.ps1
+          $input = [NaxUIWin32]::KeyboardInput([uint32]0x27, [uint32]0)
+          if ($input.type -ne 1) {
+            throw 'SendInput KEYBDINPUT constructor returned the wrong input type'
+          }
+          $size = [Runtime.InteropServices.Marshal]::SizeOf([type][NaxUIWin32+INPUT])
+          if ($size -le 0) {
+            throw 'SendInput INPUT structure has an invalid size'
+          }
+          Write-Host "OK SendInput INPUT size=$size"
       - name: Cache pinned Nax toolchain
         uses: actions/cache@v4
         with:

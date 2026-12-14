@@ -470,7 +470,7 @@ Control。当前证据边界如下：
 | --- | --- | --- | --- |
 | **Linux GTK/X11** | 两者均已接线 | 比较同一 keysym 的连续按下 | `tests/smoke/keyboard_linux_smoke.sh` 在 GTK 与 X11 下真实通过 |
 | **macOS arm64** | `keyDown:`/`keyUp:` 已接线，物理键到逻辑 token 有匹配表；Command+A/C/V/X keyDown/keyUp 走 AppKit local key monitor，非 NaxUI 窗口和 IME/文本路径不拦截 | `NSEvent.isARepeat` | 2026-12-13 真实 Aqua HID 逐项通过：Right keydown/keyup、repeat=1、Command+A down/up 均 meta=1 repeat=0 clicks=0、borderless 可成为 key window；证据在 [`docs/evidence/macos-p0-runtime-20261213-fixes/`](../docs/evidence/macos-p0-runtime-20261213-fixes/README.md) |
-| **Windows x86_64** | `WM_KEYDOWN`/`WM_KEYUP` 已接线，虚拟键到逻辑 token 有匹配表 | `lParam` bit 30 | 源码与 CI 编译检查；尚无真实 GUI 键盘 smoke |
+| **Windows x86_64** | `WM_KEYDOWN`/`WM_KEYUP` 已接线，虚拟键到逻辑 token 有匹配表；交互式 smoke 已改为 `SendInput`/`KEYBDINPUT` + `MapVirtualKeyW` 扫描码和 extended-key 标志，不再向 HWND 注入窗口消息 | `lParam` bit 30；测试中的重复 down 由显式两次 keydown 注入 | Windows 7 SP1 x86_64 VM 的 Session 1 已有 `keybd_event` 键盘证据（`docs/evidence/windows-vm-keyboard-20261213/`），但其中 repeat 为显式重复 keydown、不是硬件 autorepeat；`SendInput` helper 在 VM 停止后尚未重跑，CI 只验证 interop 编译和脚本解析，不声称 Windows GUI parity |
 
 托盘、深链接、最近文档和 start-at-login 在下一节的桌面 shell 服务中提供；它们与
 多窗口生命周期共用 window id 和桌面事件通道。
