@@ -643,6 +643,13 @@ fn paint_hash_anim(layout_hash_t h, anim_t? value):layout_hash_t {
             out = layout_hash_int(out, a.duration_ms)
             out = layout_hash_int(out, a.start_ms)
             out = layout_hash_int(out, a.easing as int)
+            out = layout_hash_int(out, a.delay_ms)
+            out = layout_hash_int(out, a.iterations)
+            out = layout_hash_int(out, a.direction as int)
+            var paused = 0
+            if a.paused { paused = 1 }
+            out = layout_hash_int(out, paused)
+            out = layout_hash_int(out, a.paused_at_ms)
             return out
         }
         is null -> {
@@ -660,6 +667,13 @@ fn paint_hash_color_anim(layout_hash_t h, color_anim_t? value):layout_hash_t {
             out = layout_hash_int(out, a.duration_ms)
             out = layout_hash_int(out, a.start_ms)
             out = layout_hash_int(out, a.easing as int)
+            out = layout_hash_int(out, a.delay_ms)
+            out = layout_hash_int(out, a.iterations)
+            out = layout_hash_int(out, a.direction as int)
+            var paused = 0
+            if a.paused { paused = 1 }
+            out = layout_hash_int(out, paused)
+            out = layout_hash_int(out, a.paused_at_ms)
             return out
         }
         is null -> {

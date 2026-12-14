@@ -269,6 +269,84 @@ test 'animation activity ends at the deterministic boundary' {
     ui.clear_clock()
 }
 
+test 'animation timeline supports delay repeat direction pause resume and cancel' {
+    var delayed = ui.animate_at(1000, 0, 100, 200, ui.easing_t.LINEAR).delayed(300)
+    testing.assert(delayed.value_at(1299) == 0)
+    testing.assert(delayed.value_at(1300) == 0)
+    testing.assert(delayed.value_at(1400) == 50)
+    testing.assert(delayed.value_at(1500) == 100)
+    var delayed_root = ui.text('delay').animate_opacity(delayed)
+    testing.assert(ui.animations_active_at(delayed_root, 1000))
+    testing.assert(!ui.animations_active_at(delayed_root, 1500))
+
+    var repeated = ui.animate_at(0, 0, 100, 100, ui.easing_t.LINEAR)
+        .repeat(3)
+        .play_direction(ui.anim_direction_t.ALTERNATE)
+    testing.assert(repeated.value_at(0) == 0)
+    testing.assert(repeated.value_at(50) == 50)
+    testing.assert(repeated.value_at(100) == 100)
+    testing.assert(repeated.value_at(150) == 50)
+    testing.assert(repeated.value_at(200) == 0)
+    testing.assert(repeated.value_at(250) == 50)
+    testing.assert(repeated.value_at(300) == 100)
+
+    var reverse = ui.animate_at(0, 0, 100, 100, ui.easing_t.LINEAR)
+        .play_direction(ui.anim_direction_t.REVERSE)
+    testing.assert(reverse.value_at(0) == 100)
+    testing.assert(reverse.value_at(50) == 50)
+    testing.assert(reverse.value_at(100) == 0)
+
+    var paused = ui.animate_at(1000, 0, 200, 200, ui.easing_t.LINEAR).pause(1050)
+    testing.assert(paused.value_at(1050) == 50)
+    testing.assert(paused.value_at(1200) == 50)
+    var paused_root = ui.text('paused').animate_opacity(paused)
+    testing.assert(!ui.animations_active_at(paused_root, 1100))
+    var resumed = paused.resume(1200)
+    testing.assert(resumed.value_at(1200) == 50)
+    testing.assert(resumed.value_at(1300) == 150)
+    testing.assert(ui.animations_active_at(
+        ui.text('resumed').animate_opacity(resumed), 1300,
+    ))
+
+    var cancelled = ui.animate_at(1000, 0, 200, 200, ui.easing_t.LINEAR).cancel()
+    testing.assert(cancelled.value_at(1000) == 200)
+    testing.assert(cancelled.value_at(1300) == 200)
+    testing.assert(!ui.animations_active_at(
+        ui.text('cancelled').animate_opacity(cancelled), 1000,
+    ))
+    var cancelled_color = ui.animate_color_at(
+        1000, ui.rgb(0, 0, 0), ui.rgb(255, 100, 50), 200, ui.easing_t.LINEAR,
+    ).cancel()
+    testing.assert(cancelled_color.value_at(1100).pack() == ui.rgb(255, 100, 50).pack())
+
+    var paused_color = ui.animate_color_at(
+        0, ui.rgb(0, 0, 0), ui.rgb(200, 100, 50), 200, ui.easing_t.LINEAR,
+    ).pause(100)
+    testing.assert(paused_color.value_at(150).r == 100)
+    testing.assert(paused_color.value_at(190).r == 100)
+}
+
+test 'reduced motion settles explicit animation tracks without scheduling frames' {
+    ui.set_motion_reduced(true)
+    var opacity = ui.animate_at(1000, 0, 255, 200, ui.easing_t.LINEAR)
+    var offset = ui.animate_at(1000, -20, 20, 200, ui.easing_t.LINEAR)
+    var color = ui.animate_color_at(
+        1000, ui.rgb(0, 0, 0), ui.rgb(255, 100, 50), 200, ui.easing_t.LINEAR,
+    )
+    testing.assert(opacity.value_at(1050) == 255)
+    testing.assert(offset.value_at(1050) == 20)
+    testing.assert(color.value_at(1050).pack() == ui.rgb(255, 100, 50).pack())
+    var root = ui.text('reduced')
+        .opacity(0)
+        .animate_opacity(opacity)
+        .offset(-20, 0)
+        .animate_offset_x(offset)
+    testing.assert(!ui.animations_active_at(root, 1050))
+    testing.assert(ui.style_opacity_at(ui.style_at(root, '0'), 1050) == 255)
+    testing.assert(ui.style_offset_x_at(ui.style_at(root, '0'), 1050) == 20)
+    ui.set_motion_reduced(false)
+}
+
 test 'image layout and missing-image fallback use the canvas contract' {
     var image = ui.image('examples/visuals/assets/naxui-mark.png')
     var default_box = ui.layout(image, 0, 0, 500)
@@ -339,6 +417,25 @@ test 'html emits keyframes and a served image path' {
     testing.assert(out.contains('alt="NaxUI mark"'))
     testing.assert(!out.contains('onerror='))
     testing.assert(out.contains('class="nax-image-missing" hidden'))
+}
+
+test 'html serializes animation delay repeat direction and pause state' {
+    ui.set_theme(ui.light_theme())
+    var timed = ui.animate_at(1000, 0, 255, 200, ui.easing_t.LINEAR)
+        .delayed(100)
+        .repeat(2)
+        .play_direction(ui.anim_direction_t.ALTERNATE)
+    var paused = ui.animate_at(1000, 0, 255, 200, ui.easing_t.LINEAR).pause(1100)
+    var out = html.render_root(ui.column().with_children([
+        ui.text('timed').opacity(0).animate_opacity(timed),
+        ui.text('paused').opacity(0).animate_opacity(paused),
+    ]))
+    testing.assert(out.contains(
+        'animation:nax-opacity-0-0 200ms linear 100ms 2 alternate both',
+    ))
+    testing.assert(out.contains(
+        'animation:nax-opacity-0-1 200ms linear both paused',
+    ))
 }
 
 test 'icons stroke the shared grid and a button reserves its slot' {

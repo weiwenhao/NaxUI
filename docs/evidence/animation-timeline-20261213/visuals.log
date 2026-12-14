@@ -1,0 +1,17 @@
+== tests/visuals/visuals.n ==
+Test [1/15] default theme uses astryx dark tokens ... OK
+Test [2/15] button hover and disabled state use shared theme tokens ... OK
+Test [3/15] runtime theme changes resolved helper colors ... OK
+Test [4/15] token styles resolve against the active theme at draw time ... OK
+Test [5/15] numeric animation interpolates and eases deterministically ... OK
+Test [6/15] custom clock hook supplies deterministic animation time ... OK
+Test [7/15] fixed clock drives opacity and offset during native paint ... OK
+Test [8/15] animation activity ends at the deterministic boundary ... OK
+Test [9/15] animation timeline supports delay repeat direction pause resume and cancel ... OK
+Test [10/15] reduced motion settles explicit animation tracks without scheduling frames ... OK
+Test [11/15] image layout and missing-image fallback use the canvas contract ... OK
+Test [12/15] html theme tokens switch and text backgrounds paint ... OK
+Test [13/15] html emits keyframes and a served image path ... OK
+Test [14/15] html serializes animation delay repeat direction and pause state ... OK
+Test [15/15] icons stroke the shared grid and a button reserves its slot ... OK
+All 15 tests passed.
