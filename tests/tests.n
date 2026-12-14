@@ -10,6 +10,12 @@ int g_text_measure_calls = 0
 int g_text_metric_calls = 0
 int g_rich_metric_calls = 0
 
+test 'integer constant folding preserves the 64-bit range' {
+    testing.assert((-9223372036854775807 - 1) < 0)
+    testing.assert((-9223372036854775807 - 1) != 0)
+    testing.assert((9223372036854775807 - 1) > 0)
+}
+
 fn counting_text_measure(string s, int size, int weight):int {
     g_text_measure_calls += 1
     return ui.char_count(s) * size + weight / 100

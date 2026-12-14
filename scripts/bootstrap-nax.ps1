@@ -133,6 +133,29 @@ function Repair-NaxFloatConstantKey {
     Write-Host 'patched Nax float constant dedup key'
 }
 
+function Repair-NaxInt64ConstantFold {
+    # Mirrors scripts/patches/nax-windows-int64-fold.patch. Windows has a
+    # 32-bit long, so "%ld" truncates folded int64 constants. INT64_MIN and
+    # INT64_MAX literal expressions otherwise collapse to zero on Windows.
+    $analyzerC = Join-Path $NaxSrc 'src\semantic\analyzer.c'
+    $source = [System.IO.File]::ReadAllText($analyzerC, [System.Text.Encoding]::UTF8)
+    $fixed = 'snprintf(result_literal->value, 32, "%lld", (long long) result);'
+    $broken = 'snprintf(result_literal->value, 32, "%ld", result);'
+    $brokenCount = ([regex]::Matches($source, [regex]::Escape($broken))).Count
+    if ($brokenCount -eq 0 -and $source.Contains($fixed)) {
+        Write-Host 'Nax int64 constant fold fix already applied'
+        return
+    }
+    if ($brokenCount -ne 2) {
+        throw "could not apply the Nax int64 constant fold fix to $analyzerC"
+    }
+
+    $source = $source.Replace($broken, $fixed)
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($analyzerC, $source, $utf8)
+    Write-Host 'patched Nax int64 constant folding'
+}
+
 function Repair-NaxWindowsRenameReplace {
     # Mirrors scripts/patches/nax-windows-rename-replace.patch. The UCRT
     # _wrename used by the pinned runtime fails when the destination exists,
@@ -361,6 +384,7 @@ function Resolve-Zig {
 
 $NaxSrc = Get-NaxSource
 Repair-NaxFloatConstantKey
+Repair-NaxInt64ConstantFold
 Repair-NaxWindowsRenameReplace
 Repair-NaxWindowsArenaCrossRegion
 
